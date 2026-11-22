@@ -1,0 +1,30 @@
+#!/bin/bash
+set -e
+
+echo "=== Building Aristotle (Release) ==="
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$PROJECT_DIR"
+
+xcodebuild -scheme aristotle -configuration Release -destination 'platform=macOS' build
+
+BUILT_APP_PATH=$(xcodebuild -scheme aristotle -configuration Release -showBuildSettings | grep -m 1 " TARGET_BUILD_DIR =" | awk -F ' = ' '{print $2}')/aristotle.app
+
+if [ ! -d "$BUILT_APP_PATH" ]; then
+    echo "Error: Built app not found at $BUILT_APP_PATH"
+    exit 1
+fi
+
+DEST_DIR="/Applications"
+
+echo "=== Installing to $DEST_DIR ==="
+killall aristotle 2>/dev/null || true
+rm -rf "$DEST_DIR/aristotle.app"
+cp -R "$BUILT_APP_PATH" "$DEST_DIR/"
+
+echo "=== Launching Aristotle ==="
+sleep 1
+open "$DEST_DIR/aristotle.app"
+
+echo "=== Done! ==="
+echo "Aristotle is installed and running in your macOS menu bar."
+echo "Press Option + Space in any app (TextEdit, Notes, Word, Safari, Google Docs) and type a symbol name like 'alpha' or 'sum'!"
