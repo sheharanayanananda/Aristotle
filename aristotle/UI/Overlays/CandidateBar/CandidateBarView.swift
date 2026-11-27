@@ -15,7 +15,6 @@ public struct CandidateBarView: View {
 
     @FocusState private var isSearchFocused: Bool
     @State private var copiedIndex: Int? = nil
-    @State private var dragStartOrigin: NSPoint? = nil
 
     private let rowHeight: CGFloat = 40
     private let maxVisibleRows: Int = 6
@@ -69,21 +68,11 @@ public struct CandidateBarView: View {
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 4, coordinateSpace: .global)
-                    .onChanged { value in
-                        let panel = CandidatePanel.shared
-                        if dragStartOrigin == nil {
-                            dragStartOrigin = panel.frame.origin
-                        }
-                        if let start = dragStartOrigin {
-                            let newOrigin = NSPoint(
-                                x: start.x + value.translation.width,
-                                y: start.y - value.translation.height
-                            )
-                            panel.setFrameOrigin(newOrigin)
-                        }
+                    .onChanged { _ in
+                        CandidatePanel.shared.updateHeaderDrag()
                     }
                     .onEnded { _ in
-                        dragStartOrigin = nil
+                        CandidatePanel.shared.endHeaderDrag()
                     }
             )
 

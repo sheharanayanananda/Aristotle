@@ -58,6 +58,12 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
     private var previousApp: NSRunningApplication?
     private var isProgrammaticFrameUpdate = false
 
+    // 1:1 Screen-space drag state
+    private var dragStartMouse: NSPoint?
+    private var dragStartOrigin: NSPoint?
+    private var lastSnappedX: CGFloat?
+    private var lastSnappedY: CGFloat?
+
     private let savedXKey = "Aristotle_PanelOriginX"
     private let savedTopYKey = "Aristotle_PanelTopY"
     private let hasSavedPositionKey = "Aristotle_HasSavedPosition"
@@ -115,7 +121,6 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
     }
 
     public func open() {
-        // Remember the active app so we can hand focus back cleanly on commit or cancel
         let frontApp = NSWorkspace.shared.frontmostApplication
         if frontApp?.bundleIdentifier != Bundle.main.bundleIdentifier {
             previousApp = frontApp
@@ -130,6 +135,7 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
     }
 
     public func dismiss(restorePreviousApp: Bool) {
+        endHeaderDrag()
         removeLocalKeyMonitor()
         self.orderOut(nil)
         if restorePreviousApp {
@@ -142,11 +148,113 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
         dismiss(restorePreviousApp: false)
     }
 
+    // MARK: - 1:1 Screen-Space Drag & Magnetic Snapping
+
+    public func beginHeaderDrag() {
+        guard dragStartMouse == nil else { return }
+        dragStartMouse = NSEvent.mouseLocation
+        dragStartOrigin = self.frame.origin
+        lastSnappedX = nil
+        lastSnappedY = nil
+
+        let visibleFrame = (self.screen ?? screenForActiveContext())?.visibleFrame
+            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        SnapGuidePanel.shared.show(on: visibleFrame, snappedX: nil, snappedY: nil)
+    }
+
+    public func updateHeaderDrag() {
+        if dragStartMouse == nil {
+            beginHeaderDrag()
+        }
+        guard let startMouse = dragStartMouse, let startOrigin = dragStartOrigin else { return }
+
+        let currentMouse = NSEvent.mouseLocation
+        let rawOrigin = NSPoint(
+            x: startOrigin.x + (currentMouse.x - startMouse.x),
+            y: startOrigin.y + (currentMouse.y - startMouse.y)
+        )
+
+        let visibleFrame = screenForPoint(currentMouse)?.visibleFrame
+            ?? self.screen?.visibleFrame
+            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+
+        let panelSize = self.frame.size
+        let snapThreshold: CGFloat = 12
+        let margin: CGFloat = 24
+
+        var finalX = rawOrigin.x
+        var finalY = rawOrigin.y
+        var snappedXGuide: CGFloat? = nil
+        var snappedYGuide: CGFloat? = nil
+
+        // Horizontal snap targets: left margin, center X, right margin
+        let rawCenterX = rawOrigin.x + panelSize.width / 2
+        if abs(rawCenterX - visibleFrame.midX) <= snapThreshold {
+            finalX = visibleFrame.midX - panelSize.width / 2
+            snappedXGuide = visibleFrame.midX
+        } else if abs(rawOrigin.x - (visibleFrame.minX + margin)) <= snapThreshold {
+            finalX = visibleFrame.minX + margin
+            snappedXGuide = visibleFrame.minX + margin
+        } else if abs((rawOrigin.x + panelSize.width) - (visibleFrame.maxX - margin)) <= snapThreshold {
+            finalX = visibleFrame.maxX - margin - panelSize.width
+            snappedXGuide = visibleFrame.maxX - margin
+        }
+
+        // Vertical snap targets: top margin, upper-third default (22%), center Y, bottom margin
+        let rawTopY = rawOrigin.y + panelSize.height
+        let rawCenterY = rawOrigin.y + panelSize.height / 2
+        let upperThirdTopY = visibleFrame.maxY - (visibleFrame.height * 0.22)
+
+        if abs(rawTopY - upperThirdTopY) <= snapThreshold {
+            finalY = upperThirdTopY - panelSize.height
+            snappedYGuide = upperThirdTopY
+        } else if abs(rawCenterY - visibleFrame.midY) <= snapThreshold {
+            finalY = visibleFrame.midY - panelSize.height / 2
+            snappedYGuide = visibleFrame.midY
+        } else if abs(rawTopY - (visibleFrame.maxY - margin)) <= snapThreshold {
+            finalY = visibleFrame.maxY - margin - panelSize.height
+            snappedYGuide = visibleFrame.maxY - margin
+        } else if abs(rawOrigin.y - (visibleFrame.minY + margin)) <= snapThreshold {
+            finalY = visibleFrame.minY + margin
+            snappedYGuide = visibleFrame.minY + margin
+        }
+
+        // Trigger subtle haptic feedback when newly snapping onto a guide
+        if (snappedXGuide != nil && snappedXGuide != lastSnappedX) ||
+           (snappedYGuide != nil && snappedYGuide != lastSnappedY) {
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+        lastSnappedX = snappedXGuide
+        lastSnappedY = snappedYGuide
+
+        // Clamp within screen bounds
+        finalX = max(visibleFrame.minX + 4, min(finalX, visibleFrame.maxX - panelSize.width - 4))
+        finalY = max(visibleFrame.minY + 4, min(finalY, visibleFrame.maxY - panelSize.height - 4))
+
+        self.setFrameOrigin(NSPoint(x: finalX, y: finalY))
+        SnapGuidePanel.shared.show(on: visibleFrame, snappedX: snappedXGuide, snappedY: snappedYGuide)
+    }
+
+    public func endHeaderDrag() {
+        guard dragStartMouse != nil else { return }
+        dragStartMouse = nil
+        dragStartOrigin = nil
+        lastSnappedX = nil
+        lastSnappedY = nil
+        SnapGuidePanel.shared.hide()
+        saveCurrentPosition()
+    }
+
+    private func saveCurrentPosition() {
+        UserDefaults.standard.set(Double(self.frame.origin.x), forKey: savedXKey)
+        UserDefaults.standard.set(Double(self.frame.maxY), forKey: savedTopYKey)
+        UserDefaults.standard.set(true, forKey: hasSavedPositionKey)
+    }
+
     // MARK: - Window Delegate
 
     public func windowDidResignKey(_ notification: Notification) {
         guard self.isVisible else { return }
-        // Do not dismiss while macOS screenshot UI is active
         let screenshotUIActive = !NSRunningApplication.runningApplications(
             withBundleIdentifier: "com.apple.screencaptureui"
         ).isEmpty
@@ -157,9 +265,7 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
 
     public func windowDidMove(_ notification: Notification) {
         guard !isProgrammaticFrameUpdate, self.isVisible else { return }
-        UserDefaults.standard.set(Double(self.frame.origin.x), forKey: savedXKey)
-        UserDefaults.standard.set(Double(self.frame.maxY), forKey: savedTopYKey)
-        UserDefaults.standard.set(true, forKey: hasSavedPositionKey)
+        saveCurrentPosition()
     }
 
     public func resetPosition() {
@@ -299,7 +405,6 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
             targetX = max(clampFrame.minX + 8, min(targetX, clampFrame.maxX - size.width - 8))
             targetTopY = max(clampFrame.minY + size.height + 8, min(targetTopY, clampFrame.maxY - 8))
         } else {
-            // Default Raycast/Spotlight muscle-memory position: horizontally centered, ~22% from top
             targetX = visibleFrame.midX - (size.width / 2.0)
             targetTopY = visibleFrame.maxY - (visibleFrame.height * 0.22)
         }
@@ -309,10 +414,10 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
     }
 
     private func screenForActiveContext() -> NSScreen? {
-        let mouseLocation = NSEvent.mouseLocation
-        if let screen = NSScreen.screens.first(where: { $0.frame.contains(mouseLocation) }) {
-            return screen
-        }
-        return NSScreen.main ?? NSScreen.screens.first
+        return screenForPoint(NSEvent.mouseLocation) ?? NSScreen.main ?? NSScreen.screens.first
+    }
+
+    private func screenForPoint(_ point: NSPoint) -> NSScreen? {
+        return NSScreen.screens.first { $0.frame.contains(point) }
     }
 }
