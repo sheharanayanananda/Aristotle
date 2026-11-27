@@ -8,8 +8,6 @@
 import SwiftUI
 
 public struct PreferencesView: View {
-    @AppStorage("Aristotle_CommitOnSpace") private var commitOnSpace = false
-
     public init() {}
 
     public var body: some View {
@@ -24,24 +22,33 @@ public struct PreferencesView: View {
                         .padding(.vertical, 4)
                         .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.15)))
                 }
-                Text("Press Option + Space anywhere (Word, Google Docs, Safari, Notes) to open the symbol picker.")
+                Text("Press Option + Space anywhere to open or dismiss the floating symbol palette.")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
 
-            Section(header: Text("Commit Behavior").font(.headline)) {
-                Toggle("Commit top candidate on Space", isOn: $commitOnSpace)
-                Text("When enabled, pressing Space while the candidate bar is active inserts the top symbol (candidate 1). Enter and keys 1–9 always commit.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+            Section(header: Text("Palette Position").font(.headline)) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Drag anywhere to reposition")
+                        Text("Aristotle remembers where you place the palette.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Button("Reset Position") {
+                        CandidatePanel.shared.resetPosition()
+                    }
+                    .buttonStyle(.bordered)
+                }
             }
 
             Section(header: Text("Quick Guide").font(.headline)) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("1. In any app, press Option + Space.")
-                    Text("2. Type a symbol name (e.g. 'alpha' or 'sum').")
-                    Text("3. Press 1–9 or Enter to insert the symbol.")
-                    Text("4. Press Escape to cancel.")
+                    Text("1. Press Option + Space anywhere to open the palette.")
+                    Text("2. Type a symbol name (e.g. 'alpha' or 'sum') — nothing leaks into your document.")
+                    Text("3. Use ↑ / ↓ arrows or scroll to browse; press Space or Enter to insert without touching your clipboard.")
+                    Text("4. Click the Copy button on any row to copy a symbol directly.")
                 }
                 .font(.callout)
                 .foregroundColor(.secondary)

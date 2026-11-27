@@ -44,7 +44,7 @@ public struct StatusAndAboutView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Accessibility Permission")
                         .font(.headline)
-                    Text(isAccessibilityGranted ? "Granted. Ready to type anywhere" : "Permission required to detect Option + Space")
+                    Text(isAccessibilityGranted ? "Granted. Ready to open anywhere with Option + Space" : "Permission required to detect Option + Space")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -61,33 +61,6 @@ public struct StatusAndAboutView: View {
                         isAccessibilityGranted = AXIsProcessTrusted()
                     }
                 }
-            }
-            .padding()
-            .frame(maxWidth: 460)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.1)))
-
-            HStack(spacing: 12) {
-                Image(systemName: "keyboard")
-                    .foregroundColor(.secondary)
-                    .font(.title2)
-                    .frame(width: 24)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("macOS Keyboard Settings")
-                        .font(.headline)
-                    Text("Manage input sources, text replacements, and shortcuts")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-
-                Spacer()
-
-                Button("Open Keyboard Settings") {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.keyboard") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
-                .buttonStyle(.bordered)
             }
             .padding()
             .frame(maxWidth: 460)

@@ -9,54 +9,26 @@ import Cocoa
 import ApplicationServices
 
 public struct TextInsertionEngine {
-    public static func replace(typedCount: Int, with symbol: String) {
-        if typedCount > 0 {
-            let source = CGEventSource(stateID: .combinedSessionState)
-            let deleteKeyCode: CGKeyCode = 51 // Backspace
-            for _ in 0..<typedCount {
-                if let down = CGEvent(keyboardEventSource: source, virtualKey: deleteKeyCode, keyDown: true),
-                   let up = CGEvent(keyboardEventSource: source, virtualKey: deleteKeyCode, keyDown: false) {
-                    down.post(tap: .cghidEventTap)
-                    up.post(tap: .cghidEventTap)
-                }
-            }
-            // Small pause to allow host application to process backspaces before paste
-            usleep(25_000) // 25ms
+    /// Inserts the symbol directly into the focused app using CGEventKeyboardSetUnicodeString.
+    /// Never touches the user's system clipboard (NSPasteboard.general).
+    public static func insert(symbol: String) {
+        let utf16 = Array(symbol.utf16)
+        guard !utf16.isEmpty else { return }
+
+        let source = CGEventSource(stateID: .hidSystemState)
+        if let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
+           let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false) {
+            down.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: utf16)
+            up.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: utf16)
+            down.post(tap: .cgSessionEventTap)
+            up.post(tap: .cgSessionEventTap)
         }
-        insert(symbol: symbol)
     }
 
-    public static func insert(symbol: String) {
+    /// Explicitly copies a symbol to the system clipboard (used only by the row Copy button).
+    public static func copyToClipboard(_ symbol: String) {
         let pasteboard = NSPasteboard.general
-        
-        // 1. Preserve existing pasteboard contents
-        let previousString = pasteboard.string(forType: .string)
-        
-        // 2. Set new symbol
         pasteboard.clearContents()
         pasteboard.setString(symbol, forType: .string)
-        
-        // 3. Post Command + V keystrokes
-        let source = CGEventSource(stateID: .combinedSessionState)
-        let vKeyCode: CGKeyCode = 9 // Key code for 'v'
-        
-        guard let keyDown = CGEvent(keyboardEventSource: source, virtualKey: vKeyCode, keyDown: true),
-              let keyUp = CGEvent(keyboardEventSource: source, virtualKey: vKeyCode, keyDown: false) else {
-            return
-        }
-        
-        keyDown.flags = .maskCommand
-        keyUp.flags = .maskCommand
-        
-        keyDown.post(tap: .cghidEventTap)
-        keyUp.post(tap: .cghidEventTap)
-        
-        // 4. Restore previous clipboard content after paste has registered
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-            if let previous = previousString {
-                pasteboard.clearContents()
-                pasteboard.setString(previous, forType: .string)
-            }
-        }
     }
 }
