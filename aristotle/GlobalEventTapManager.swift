@@ -18,8 +18,10 @@ public final class GlobalEventTapManager {
 
     public private(set) var isCapturing = false
     private var searchBuffer = ""
+    private var typedCount = 0
     private var currentCandidates: [SymbolItem] = []
     private var selectedIndex = 0
+    private var startCaretRect: NSRect = .zero
     private var activeCaretRect: NSRect = .zero
 
     private init() {}
@@ -83,11 +85,11 @@ public final class GlobalEventTapManager {
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
         let flags = event.flags
 
-        // 1. Detect Trigger Shortcut (Option + Space: keyCode 49)
         let hasOption = flags.contains(.maskAlternate)
         let hasCommand = flags.contains(.maskCommand)
         let hasControl = flags.contains(.maskControl)
 
+        // 1. Detect Trigger Shortcut (Option + Space: keyCode 49)
         if !isCapturing && hasOption && !hasCommand && !hasControl && keyCode == 49 {
             DispatchQueue.main.async {
                 self.startCapture()
@@ -97,20 +99,20 @@ public final class GlobalEventTapManager {
 
         // 2. Process keystrokes while capturing
         if isCapturing {
-            // Escape: Cancel immediately
+            // Cancel capture if Command or Control is pressed (user is performing a hotkey in the host app)
+            if hasCommand || hasControl {
+                DispatchQueue.main.async {
+                    self.cancel()
+                }
+                return Unmanaged.passRetained(event)
+            }
+
+            // Escape (keyCode 53): Cancel capture without removing typed text
             if keyCode == 53 {
                 DispatchQueue.main.async {
                     self.cancel()
                 }
-                return nil
-            }
-
-            // Backspace (keyCode 51)
-            if keyCode == 51 {
-                DispatchQueue.main.async {
-                    self.handleBackspace()
-                }
-                return nil
+                return nil // Swallow Escape
             }
 
             // Return / Enter (keyCode 36)
@@ -118,18 +120,7 @@ public final class GlobalEventTapManager {
                 DispatchQueue.main.async {
                     self.commitTopOrSelected()
                 }
-                return nil
-            }
-
-            // Space (keyCode 49)
-            if keyCode == 49 {
-                let commitOnSpace = UserDefaults.standard.bool(forKey: "Aristotle_CommitOnSpace")
-                if commitOnSpace || !searchBuffer.isEmpty {
-                    DispatchQueue.main.async {
-                        self.commitTopOrSelected()
-                    }
-                    return nil
-                }
+                return nil // Swallow Enter
             }
 
             // Tab (keyCode 48) or Right Arrow (124)
@@ -137,7 +128,7 @@ public final class GlobalEventTapManager {
                 DispatchQueue.main.async {
                     self.cycleSelection(forward: true)
                 }
-                return nil
+                return nil // Swallow Tab / Right Arrow
             }
 
             // Left Arrow (123)
@@ -145,34 +136,73 @@ public final class GlobalEventTapManager {
                 DispatchQueue.main.async {
                     self.cycleSelection(forward: false)
                 }
-                return nil
+                return nil // Swallow Left Arrow
             }
 
-            // Number keys 1-9
-            if let nsEvent = NSEvent(cgEvent: event),
+            // Space (keyCode 49)
+            if keyCode == 49 {
+                let commitOnSpace = UserDefaults.standard.bool(forKey: "Aristotle_CommitOnSpace")
+                if (commitOnSpace || !searchBuffer.isEmpty) && !currentCandidates.isEmpty {
+                    DispatchQueue.main.async {
+                        self.commitTopOrSelected()
+                    }
+                    return nil // Swallow Space and commit
+                } else {
+                    // Empty buffer or no candidates: cancel and let space pass through
+                    DispatchQueue.main.async {
+                        self.cancel()
+                    }
+                    return Unmanaged.passRetained(event)
+                }
+            }
+
+            // Number keys 1-9: Select candidate directly
+            if !hasOption,
+               let nsEvent = NSEvent(cgEvent: event),
                let chars = nsEvent.characters,
                let number = Int(chars),
                (1...9).contains(number) {
-                DispatchQueue.main.async {
-                    self.commitIndex(number - 1)
+                if number - 1 < currentCandidates.count {
+                    DispatchQueue.main.async {
+                        self.commitIndex(number - 1)
+                    }
+                    return nil // Swallow candidate number selector
                 }
-                return nil
             }
 
-            // Character input
+            // Backspace (keyCode 51)
+            if keyCode == 51 {
+                if typedCount > 0 {
+                    DispatchQueue.main.async {
+                        self.handleBackspace()
+                    }
+                    return Unmanaged.passRetained(event) // Pass through so host app deletes character
+                } else {
+                    DispatchQueue.main.async {
+                        self.cancel()
+                    }
+                    return Unmanaged.passRetained(event) // Pass through to host app
+                }
+            }
+
+            // Printable character input
             if let nsEvent = NSEvent(cgEvent: event),
                let chars = nsEvent.characters,
                !chars.isEmpty {
-                let printable = chars.filter { !$0.isNewline && !$0.isWhitespace }
+                let printable = chars.filter { !$0.isNewline }
                 if !printable.isEmpty {
                     DispatchQueue.main.async {
                         self.appendCharacters(printable)
                     }
-                    return nil
+                    return Unmanaged.passRetained(event) // Pass through so host app displays character
                 }
             }
 
-            return nil // Swallow any other keys while in search mode
+            // Other keys (e.g. arrow up/down, etc.): cancel and pass through
+            DispatchQueue.main.async {
+                self.cancel()
+            }
+            return Unmanaged.passRetained(event)
         }
 
         return Unmanaged.passRetained(event)
@@ -183,47 +213,52 @@ public final class GlobalEventTapManager {
     private func startCapture() {
         isCapturing = true
         searchBuffer = ""
+        typedCount = 0
         selectedIndex = 0
-        activeCaretRect = AXCaretTracker.getCurrentCaretRect()
+        startCaretRect = AXCaretTracker.getCurrentCaretRect()
+        activeCaretRect = startCaretRect
         currentCandidates = SymbolRegistry.shared.allSymbols
-        CandidatePanel.shared.update(
-            query: searchBuffer,
-            candidates: currentCandidates,
-            selectedIndex: selectedIndex,
-            caretRect: activeCaretRect
-        )
+        updatePanels()
     }
 
     private func handleBackspace() {
+        guard isCapturing else { return }
+        if typedCount > 0 {
+            typedCount -= 1
+        }
         if !searchBuffer.isEmpty {
             searchBuffer.removeLast()
-            if searchBuffer.isEmpty {
-                currentCandidates = SymbolRegistry.shared.allSymbols
-            } else {
-                currentCandidates = SymbolRegistry.shared.search(query: searchBuffer)
-            }
-            selectedIndex = 0
-            CandidatePanel.shared.update(
-                query: searchBuffer,
-                candidates: currentCandidates,
-                selectedIndex: selectedIndex,
-                caretRect: activeCaretRect
-            )
-        } else {
-            cancel()
         }
+        if searchBuffer.isEmpty {
+            currentCandidates = SymbolRegistry.shared.allSymbols
+        } else {
+            currentCandidates = SymbolRegistry.shared.search(query: searchBuffer)
+        }
+        selectedIndex = 0
+        updatePanels()
+        scheduleCaretRefresh()
     }
 
     private func appendCharacters(_ chars: String) {
+        guard isCapturing else { return }
         searchBuffer.append(chars)
+        typedCount += chars.count
         selectedIndex = 0
         currentCandidates = SymbolRegistry.shared.search(query: searchBuffer)
-        CandidatePanel.shared.update(
-            query: searchBuffer,
-            candidates: currentCandidates,
-            selectedIndex: selectedIndex,
-            caretRect: activeCaretRect
-        )
+        updatePanels()
+        scheduleCaretRefresh()
+    }
+
+    private func scheduleCaretRefresh() {
+        // Query caret position after host application has rendered the character
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.025) { [weak self] in
+            guard let self = self, self.isCapturing else { return }
+            let freshCaret = AXCaretTracker.getCurrentCaretRect()
+            if freshCaret != .zero {
+                self.activeCaretRect = freshCaret
+                self.updatePanels()
+            }
+        }
     }
 
     private func cycleSelection(forward: Bool) {
@@ -234,12 +269,7 @@ public final class GlobalEventTapManager {
         } else {
             selectedIndex = (selectedIndex - 1 + count) % count
         }
-        CandidatePanel.shared.update(
-            query: searchBuffer,
-            candidates: currentCandidates,
-            selectedIndex: selectedIndex,
-            caretRect: activeCaretRect
-        )
+        updatePanels()
     }
 
     private func commitTopOrSelected() {
@@ -250,26 +280,75 @@ public final class GlobalEventTapManager {
         commitIndex(selectedIndex)
     }
 
-    private func commitIndex(_ index: Int) {
+    public func commitIndex(_ index: Int) {
         guard index < currentCandidates.count else { return }
         let symbol = currentCandidates[index].symbol
-        
-        // Hide panel first
-        isCapturing = false
-        searchBuffer = ""
-        currentCandidates = []
-        selectedIndex = 0
-        CandidatePanel.shared.hide()
+        let countToErase = typedCount
 
-        // Insert symbol into focused app
-        TextInsertionEngine.insert(symbol: symbol)
+        cancel()
+
+        TextInsertionEngine.replace(typedCount: countToErase, with: symbol)
     }
 
     public func cancel() {
         isCapturing = false
         searchBuffer = ""
+        typedCount = 0
         currentCandidates = []
         selectedIndex = 0
         CandidatePanel.shared.hide()
+        InlineHighlightPanel.shared.hide()
+    }
+
+    private func updatePanels() {
+        guard isCapturing, !currentCandidates.isEmpty else {
+            CandidatePanel.shared.hide()
+            InlineHighlightPanel.shared.hide()
+            return
+        }
+
+        CandidatePanel.shared.update(
+            candidates: currentCandidates,
+            selectedIndex: selectedIndex,
+            caretRect: activeCaretRect,
+            onSelect: { [weak self] index in
+                self?.commitIndex(index)
+            }
+        )
+
+        updateHighlight()
+    }
+
+    private func updateHighlight() {
+        guard isCapturing else {
+            InlineHighlightPanel.shared.hide()
+            return
+        }
+
+        let highlightRect: NSRect
+        if typedCount > 0 {
+            let minX = min(startCaretRect.origin.x, activeCaretRect.origin.x)
+            let maxX = max(startCaretRect.origin.x + startCaretRect.width, activeCaretRect.origin.x + activeCaretRect.width)
+            let estimatedWidth = CGFloat(typedCount) * 8.5
+            let effectiveWidth = max(maxX - minX, estimatedWidth)
+            let height = max(startCaretRect.height, activeCaretRect.height, 16.0)
+            let y = min(startCaretRect.origin.y, activeCaretRect.origin.y)
+
+            highlightRect = NSRect(
+                x: startCaretRect.origin.x - 1,
+                y: y - 1,
+                width: effectiveWidth + 2,
+                height: height + 2
+            )
+        } else {
+            highlightRect = NSRect(
+                x: startCaretRect.origin.x - 1,
+                y: startCaretRect.origin.y - 1,
+                width: max(startCaretRect.width, 3),
+                height: max(startCaretRect.height, 16) + 2
+            )
+        }
+
+        InlineHighlightPanel.shared.update(rect: highlightRect)
     }
 }

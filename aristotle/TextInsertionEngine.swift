@@ -9,6 +9,23 @@ import Cocoa
 import ApplicationServices
 
 public struct TextInsertionEngine {
+    public static func replace(typedCount: Int, with symbol: String) {
+        if typedCount > 0 {
+            let source = CGEventSource(stateID: .combinedSessionState)
+            let deleteKeyCode: CGKeyCode = 51 // Backspace
+            for _ in 0..<typedCount {
+                if let down = CGEvent(keyboardEventSource: source, virtualKey: deleteKeyCode, keyDown: true),
+                   let up = CGEvent(keyboardEventSource: source, virtualKey: deleteKeyCode, keyDown: false) {
+                    down.post(tap: .cghidEventTap)
+                    up.post(tap: .cghidEventTap)
+                }
+            }
+            // Small pause to allow host application to process backspaces before paste
+            usleep(25_000) // 25ms
+        }
+        insert(symbol: symbol)
+    }
+
     public static func insert(symbol: String) {
         let pasteboard = NSPasteboard.general
         

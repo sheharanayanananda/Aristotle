@@ -30,13 +30,13 @@ public final class CandidatePanel: NSPanel {
         self.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
     }
 
-    public func update(query: String = "", candidates: [SymbolItem], selectedIndex: Int, caretRect: NSRect) {
+    public func update(candidates: [SymbolItem], selectedIndex: Int, caretRect: NSRect, onSelect: ((Int) -> Void)? = nil) {
         guard !candidates.isEmpty else {
             hide()
             return
         }
 
-        let barView = CandidateBarView(query: query, candidates: candidates, selectedIndex: selectedIndex)
+        let barView = CandidateBarView(candidates: candidates, selectedIndex: selectedIndex, onSelect: onSelect)
 
         if let existingHosting = hostingView {
             existingHosting.rootView = barView
@@ -60,11 +60,11 @@ public final class CandidatePanel: NSPanel {
         var targetX = caretRect.origin.x + (caretRect.size.width / 2.0) - (fittingSize.width / 2.0)
         
         // Position vertically above caret by default
-        var targetY = caretRect.origin.y + caretRect.size.height + 6
+        var targetY = caretRect.origin.y + caretRect.size.height + 8
 
         // If placed above the top of the screen, place below the caret
         if targetY + fittingSize.height > screenVisibleFrame.maxY {
-            targetY = max(screenVisibleFrame.minY, caretRect.origin.y - fittingSize.height - 6)
+            targetY = max(screenVisibleFrame.minY, caretRect.origin.y - fittingSize.height - 8)
         }
 
         // Clamp horizontally within screen visible frame
