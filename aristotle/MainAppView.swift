@@ -11,7 +11,6 @@ import ApplicationServices
 public enum NavigationSection: String, CaseIterable, Identifiable {
     case characters = "Characters"
     case preferences = "Preferences"
-    case account = "Account"
     case status = "Status & About"
 
     public var id: String { rawValue }
@@ -20,7 +19,6 @@ public enum NavigationSection: String, CaseIterable, Identifiable {
         switch self {
         case .characters: return "character.book.closed"
         case .preferences: return "gearshape"
-        case .account: return "person.crop.circle"
         case .status: return "info.circle"
         }
     }
@@ -56,8 +54,6 @@ public struct MainAppView: View {
                     charactersView
                 case .preferences:
                     preferencesView
-                case .account:
-                    accountView
                 case .status:
                     statusAndAboutView
                 }
@@ -207,48 +203,6 @@ public struct MainAppView: View {
             }
         }
         .formStyle(.grouped)
-    }
-
-    // MARK: - Account Tab (Future Auth Foundation)
-
-    private var accountView: some View {
-        VStack(spacing: 20) {
-            Spacer()
-
-            Image(systemName: "person.crop.circle.badge.checkmark")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 56, height: 56)
-                .foregroundColor(.accentColor)
-
-            VStack(spacing: 6) {
-                Text("Aristotle Account")
-                    .font(.title2.bold())
-
-                Text("Sign in to sync your custom symbol dictionaries, preferences, and usage stats across your Macs.")
-                    .multilineTextAlignment(.center)
-                    .foregroundColor(.secondary)
-                    .frame(maxWidth: 380)
-            }
-
-            VStack(spacing: 10) {
-                Button(action: {}) {
-                    Text("Sign In / Create Account")
-                        .frame(width: 220)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(true)
-
-                Text("Cloud Sync & Authentication coming soon")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-            .padding(.top, 4)
-
-            Spacer()
-        }
-        .padding(24)
     }
 
     // MARK: - Status & About Tab
