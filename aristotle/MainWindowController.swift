@@ -23,9 +23,11 @@ public final class MainWindowController: NSObject, NSWindowDelegate {
             let hostingController = NSHostingController(rootView: MainAppView())
             let newWindow = NSWindow(contentViewController: hostingController)
             newWindow.title = "Aristotle"
-            newWindow.setContentSize(NSSize(width: 760, height: 500))
-            newWindow.minSize = NSSize(width: 700, height: 460)
-            newWindow.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+            let windowSize = NSSize(width: 760, height: 500)
+            newWindow.setContentSize(windowSize)
+            newWindow.minSize = windowSize
+            newWindow.maxSize = windowSize
+            newWindow.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
             newWindow.collectionBehavior.insert(.fullScreenNone)
             newWindow.standardWindowButton(.zoomButton)?.isEnabled = false
 

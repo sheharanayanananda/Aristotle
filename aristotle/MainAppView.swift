@@ -284,7 +284,7 @@ public struct MainAppView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Accessibility Permission")
                         .font(.headline)
-                    Text(isAccessibilityGranted ? "Granted — Ready to type anywhere" : "Permission required to detect Option + Space")
+                    Text(isAccessibilityGranted ? "Granted. Ready to type anywhere" : "Permission required to detect Option + Space")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
