@@ -1,14 +1,12 @@
 //
-//  TextInsertionEngine.swift
-//  aristotle
-//
-//  Created by Aristotle.
+//  UnicodeTextInserter.swift
+//  Aristotle
 //
 
 import Cocoa
 import ApplicationServices
 
-public struct TextInsertionEngine {
+public enum UnicodeTextInserter {
     /// Inserts the symbol directly into the focused app using CGEventKeyboardSetUnicodeString.
     /// Never touches the user's system clipboard (NSPasteboard.general).
     public static func insert(symbol: String) {

@@ -1,17 +1,15 @@
 //
-//  GlobalEventTapManager.swift
-//  aristotle
-//
-//  Created by Aristotle.
+//  HotkeyMonitor.swift
+//  Aristotle
 //
 
 import Cocoa
 import ApplicationServices
 import OSLog
 
-public final class GlobalEventTapManager {
-    public static let shared = GlobalEventTapManager()
-    private let logger = Logger(subsystem: "com.humanstudio.aristotle", category: "EventTap")
+public final class HotkeyMonitor {
+    public static let shared = HotkeyMonitor()
+    private let logger = Logger(subsystem: "com.humanstudio.aristotle", category: "HotkeyMonitor")
 
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -31,8 +29,8 @@ public final class GlobalEventTapManager {
             eventsOfInterest: CGEventMask(eventMask),
             callback: { (proxy, type, event, refcon) -> Unmanaged<CGEvent>? in
                 guard let refcon = refcon else { return Unmanaged.passRetained(event) }
-                let manager = Unmanaged<GlobalEventTapManager>.fromOpaque(refcon).takeUnretainedValue()
-                return manager.handleEvent(proxy: proxy, type: type, event: event)
+                let monitor = Unmanaged<HotkeyMonitor>.fromOpaque(refcon).takeUnretainedValue()
+                return monitor.handleEvent(proxy: proxy, type: type, event: event)
             },
             userInfo: observer
         ) else {
@@ -45,7 +43,7 @@ public final class GlobalEventTapManager {
         self.runLoopSource = source
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
-        logger.info("GlobalEventTapManager started (Option + Space hotkey).")
+        logger.info("HotkeyMonitor started (Option + Space).")
     }
 
     public func stop() {
@@ -57,7 +55,7 @@ public final class GlobalEventTapManager {
             eventTap = nil
             runLoopSource = nil
         }
-        CandidatePanel.shared.dismiss(restorePreviousApp: false)
+        SymbolPalettePanel.shared.dismiss(restorePreviousApp: false)
     }
 
     private func handleEvent(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -81,7 +79,7 @@ public final class GlobalEventTapManager {
         // Global Trigger Shortcut: Option + Space (keyCode 49)
         if hasOption && !hasCommand && !hasControl && keyCode == 49 {
             DispatchQueue.main.async {
-                CandidatePanel.shared.toggle()
+                SymbolPalettePanel.shared.toggle()
             }
             return nil
         }

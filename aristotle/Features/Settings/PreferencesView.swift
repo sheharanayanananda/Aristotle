@@ -1,8 +1,6 @@
 //
 //  PreferencesView.swift
-//  aristotle
-//
-//  Created by Aristotle.
+//  Aristotle
 //
 
 import SwiftUI
@@ -24,7 +22,7 @@ public struct PreferencesView: View {
                 }
                 Text("Press Option + Space anywhere to open or dismiss the floating symbol palette.")
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
 
             Section(header: Text("Palette Position").font(.headline)) {
@@ -33,11 +31,11 @@ public struct PreferencesView: View {
                         Text("Drag anywhere to reposition")
                         Text("Aristotle remembers where you place the palette.")
                             .font(.caption)
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button("Reset Position") {
-                        CandidatePanel.shared.resetPosition()
+                        SymbolPalettePanel.shared.resetPosition()
                     }
                     .buttonStyle(.bordered)
                 }
@@ -51,7 +49,7 @@ public struct PreferencesView: View {
                     Text("4. Click the Copy button on any row to copy a symbol directly.")
                 }
                 .font(.callout)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

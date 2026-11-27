@@ -1,8 +1,6 @@
 //
-//  MainAppView.swift
-//  aristotle
-//
-//  Created by Aristotle.
+//  SettingsWindowView.swift
+//  Aristotle
 //
 
 import SwiftUI
@@ -23,7 +21,7 @@ public enum NavigationSection: String, CaseIterable, Identifiable {
     }
 }
 
-public struct MainAppView: View {
+public struct SettingsWindowView: View {
     @State private var selectedSection: NavigationSection? = .characters
 
     public init() {}
@@ -40,7 +38,7 @@ public struct MainAppView: View {
             Group {
                 switch selectedSection ?? .characters {
                 case .characters:
-                    CharactersView()
+                    SymbolLibraryView()
                 case .preferences:
                     PreferencesView()
                 case .status:

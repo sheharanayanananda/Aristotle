@@ -1,26 +1,22 @@
 //
 //  AddSymbolSheet.swift
-//  aristotle
-//
-//  Created by Aristotle.
+//  Aristotle
 //
 
 import SwiftUI
 
 public struct AddSymbolSheet: View {
-    @ObservedObject var registry = SymbolRegistry.shared
-    @Binding var isPresented: Bool
+    @Environment(\.dismiss) private var dismiss
+    private var store = SymbolStore.shared
 
     @State private var name: String = ""
     @State private var symbol: String = ""
     @State private var category: String = "Custom"
 
-    public init(isPresented: Binding<Bool>) {
-        self._isPresented = isPresented
-    }
+    public init() {}
 
     public var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 12) {
             Text("Add Custom Symbol")
                 .font(.headline)
 
@@ -29,37 +25,33 @@ public struct AddSymbolSheet: View {
                 TextField("Symbol / Text (e.g. ¯\\_(ツ)_/¯, ∜)", text: $symbol)
                 TextField("Category (optional)", text: $category)
             }
-            .textFieldStyle(.roundedBorder)
+            .formStyle(.grouped)
 
             HStack {
                 Button("Cancel") {
-                    isPresented = false
-                    reset()
+                    dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
 
                 Spacer()
 
                 Button("Save Symbol") {
-                    registry.addCustomSymbol(
+                    store.addCustomSymbol(
                         name: name,
                         symbol: symbol,
                         category: category.isEmpty ? "Custom" : category
                     )
-                    isPresented = false
-                    reset()
+                    dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || symbol.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(
+                    name.trimmingCharacters(in: .whitespaces).isEmpty ||
+                    symbol.trimmingCharacters(in: .whitespaces).isEmpty
+                )
             }
+            .padding(.horizontal, 16)
         }
-        .padding(24)
-        .frame(width: 380)
-    }
-
-    private func reset() {
-        name = ""
-        symbol = ""
-        category = "Custom"
+        .padding(.vertical, 16)
+        .frame(width: 400, height: 260)
     }
 }

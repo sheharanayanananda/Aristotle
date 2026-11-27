@@ -1,13 +1,11 @@
 //
 //  SymbolItem.swift
-//  aristotle
-//
-//  Created by Aristotle.
+//  Aristotle
 //
 
 import Foundation
 
-public struct SymbolItem: Identifiable, Codable, Hashable {
+public struct SymbolItem: Identifiable, Codable, Hashable, Sendable {
     public var id: UUID
     public var name: String
     public var symbol: String

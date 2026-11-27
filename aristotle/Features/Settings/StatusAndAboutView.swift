@@ -1,15 +1,12 @@
 //
 //  StatusAndAboutView.swift
-//  aristotle
-//
-//  Created by Aristotle.
+//  Aristotle
 //
 
 import SwiftUI
-import ApplicationServices
 
 public struct StatusAndAboutView: View {
-    @State private var isAccessibilityGranted = AXIsProcessTrusted()
+    @State private var isAccessibilityGranted = AccessibilityService.isTrusted()
 
     public init() {}
 
@@ -28,7 +25,7 @@ public struct StatusAndAboutView: View {
 
                 Text("Write Beyond the Ordinary")
                     .font(.custom("Times New Roman", size: 16).italic())
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
 
             Divider()
@@ -37,7 +34,7 @@ public struct StatusAndAboutView: View {
 
             HStack(spacing: 12) {
                 Image(systemName: isAccessibilityGranted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundColor(isAccessibilityGranted ? .green : .orange)
+                    .foregroundStyle(isAccessibilityGranted ? Color.green : Color.orange)
                     .font(.title2)
                     .frame(width: 24)
 
@@ -46,19 +43,19 @@ public struct StatusAndAboutView: View {
                         .font(.headline)
                     Text(isAccessibilityGranted ? "Granted. Ready to open anywhere with Option + Space" : "Permission required to detect Option + Space")
                         .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                 }
 
                 Spacer()
 
                 if !isAccessibilityGranted {
                     Button("Grant Permission") {
-                        openAccessibilitySettings()
+                        AccessibilityService.openSystemSettings()
                     }
                     .buttonStyle(.borderedProminent)
                 } else {
                     Button("Refresh") {
-                        isAccessibilityGranted = AXIsProcessTrusted()
+                        isAccessibilityGranted = AccessibilityService.isTrusted()
                     }
                 }
             }
@@ -70,13 +67,7 @@ public struct StatusAndAboutView: View {
         }
         .padding(24)
         .onAppear {
-            isAccessibilityGranted = AXIsProcessTrusted()
-        }
-    }
-
-    private func openAccessibilitySettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
+            isAccessibilityGranted = AccessibilityService.isTrusted()
         }
     }
 }

@@ -1,20 +1,19 @@
 //
-//  SymbolRegistry.swift
-//  aristotle
-//
-//  Created by Aristotle.
+//  SymbolStore.swift
+//  Aristotle
 //
 
 import Foundation
-import Combine
+import Observation
 
-public final class SymbolRegistry: ObservableObject {
-    public static let shared = SymbolRegistry()
+@Observable
+public final class SymbolStore {
+    public static let shared = SymbolStore()
 
-    @Published public private(set) var customSymbols: [SymbolItem] = []
-    
+    public private(set) var customSymbols: [SymbolItem] = []
+
     private let customSymbolsKey = "Aristotle_CustomSymbols"
-    private var allBuiltInSymbols: [SymbolItem] = []
+    private var builtInSymbols: [SymbolItem] = []
 
     public init() {
         loadBuiltInSymbols()
@@ -22,7 +21,7 @@ public final class SymbolRegistry: ObservableObject {
     }
 
     public var allSymbols: [SymbolItem] {
-        return customSymbols + allBuiltInSymbols
+        customSymbols + builtInSymbols
     }
 
     public func search(query: String, limit: Int = 9) -> [SymbolItem] {
@@ -35,12 +34,10 @@ public final class SymbolRegistry: ObservableObject {
         var prefixMatches: [SymbolItem] = []
         var containsMatches: [SymbolItem] = []
         var fuzzyMatches: [SymbolItem] = []
-
         var seenSymbols = Set<String>()
 
         func appendIfNew(_ item: SymbolItem, to list: inout [SymbolItem]) {
-            if !seenSymbols.contains(item.symbol) {
-                seenSymbols.insert(item.symbol)
+            if seenSymbols.insert(item.symbol).inserted {
                 list.append(item)
             }
         }
@@ -62,7 +59,6 @@ public final class SymbolRegistry: ObservableObject {
             }
         }
 
-        // Sort prefix and contains matches by shortest name first
         prefixMatches.sort { $0.name.count < $1.name.count }
         containsMatches.sort { $0.name.count < $1.name.count }
 
@@ -75,7 +71,6 @@ public final class SymbolRegistry: ObservableObject {
         let cleanSymbol = symbol.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanName.isEmpty, !cleanSymbol.isEmpty else { return }
 
-        // Remove existing item with same name if any
         customSymbols.removeAll { $0.name.lowercased() == cleanName.lowercased() }
         let newItem = SymbolItem(name: cleanName, symbol: cleanSymbol, category: category, isCustom: true)
         customSymbols.insert(newItem, at: 0)
@@ -114,7 +109,7 @@ public final class SymbolRegistry: ObservableObject {
     }
 
     private func loadBuiltInSymbols() {
-        allBuiltInSymbols = [
+        builtInSymbols = [
             // Greek Lowercase
             SymbolItem(name: "alpha", symbol: "α", category: "Greek Lower"),
             SymbolItem(name: "beta", symbol: "β", category: "Greek Lower"),

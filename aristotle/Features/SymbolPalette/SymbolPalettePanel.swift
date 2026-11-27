@@ -1,59 +1,22 @@
 //
-//  CandidatePanel.swift
-//  aristotle
-//
-//  Created by Aristotle.
+//  SymbolPalettePanel.swift
+//  Aristotle
 //
 
 import Cocoa
-import Combine
 import SwiftUI
-
-public final class PaletteState: ObservableObject {
-    @Published public var query: String = "" {
-        didSet {
-            if query != oldValue {
-                refreshCandidates()
-            }
-        }
-    }
-    @Published public var candidates: [SymbolItem] = []
-    @Published public var selectedIndex: Int = 0
-    @Published public var openNonce: Int = 0
-
-    public func reset() {
-        query = ""
-        selectedIndex = 0
-        candidates = Array(SymbolRegistry.shared.allSymbols.prefix(50))
-        openNonce += 1
-    }
-
-    public func refreshCandidates() {
-        if query.isEmpty {
-            candidates = Array(SymbolRegistry.shared.allSymbols.prefix(50))
-        } else {
-            candidates = SymbolRegistry.shared.search(query: query, limit: 50)
-        }
-        selectedIndex = 0
-    }
-}
 
 /// Custom NSHostingView that accepts first mouse click immediately and never steals clicks for window dragging.
 private final class ClickableHostingView<Content: View>: NSHostingView<Content> {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        return true
-    }
-
-    override var mouseDownCanMoveWindow: Bool {
-        return false
-    }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
 }
 
-public final class CandidatePanel: NSPanel, NSWindowDelegate {
-    public static let shared = CandidatePanel()
+public final class SymbolPalettePanel: NSPanel, NSWindowDelegate {
+    public static let shared = SymbolPalettePanel()
 
-    public let state = PaletteState()
-    private var hostingView: ClickableHostingView<CandidateBarView>?
+    public let viewModel = SymbolPaletteViewModel()
+    private var hostingView: ClickableHostingView<SymbolPaletteView>?
     private var localKeyMonitor: Any?
     private var previousApp: NSRunningApplication?
     private var isProgrammaticFrameUpdate = false
@@ -63,10 +26,6 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
     private var dragStartOrigin: NSPoint?
     private var lastSnappedX: CGFloat?
     private var lastSnappedY: CGFloat?
-
-    private let savedXKey = "Aristotle_PanelOriginX"
-    private let savedTopYKey = "Aristotle_PanelTopY"
-    private let hasSavedPositionKey = "Aristotle_HasSavedPosition"
 
     private init() {
         super.init(
@@ -93,8 +52,8 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
     public override var canBecomeMain: Bool { true }
 
     private func setupHostingView() {
-        let barView = CandidateBarView(
-            state: state,
+        let paletteView = SymbolPaletteView(
+            viewModel: viewModel,
             onSelect: { [weak self] index in
                 self?.commitIndex(index)
             },
@@ -105,7 +64,7 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
                 self?.dismiss(restorePreviousApp: true)
             }
         )
-        let hosting = ClickableHostingView(rootView: barView)
+        let hosting = ClickableHostingView(rootView: paletteView)
         self.contentView = hosting
         self.hostingView = hosting
     }
@@ -126,7 +85,7 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
             previousApp = frontApp
         }
 
-        state.reset()
+        viewModel.reset()
         updatePanelFrame()
 
         NSApp.activate(ignoringOtherApps: true)
@@ -144,10 +103,6 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
         previousApp = nil
     }
 
-    public func hide() {
-        dismiss(restorePreviousApp: false)
-    }
-
     // MARK: - 1:1 Screen-Space Drag & Magnetic Snapping
 
     public func beginHeaderDrag() {
@@ -159,7 +114,7 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
 
         let visibleFrame = (self.screen ?? screenForActiveContext())?.visibleFrame
             ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        SnapGuidePanel.shared.show(on: visibleFrame, snappedX: nil, snappedY: nil)
+        SnapGuideOverlay.shared.show(on: visibleFrame, snappedX: nil, snappedY: nil)
     }
 
     public func updateHeaderDrag() {
@@ -187,7 +142,6 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
         var snappedXGuide: CGFloat? = nil
         var snappedYGuide: CGFloat? = nil
 
-        // Horizontal snap targets: left margin, center X, right margin
         let rawCenterX = rawOrigin.x + panelSize.width / 2
         if abs(rawCenterX - visibleFrame.midX) <= snapThreshold {
             finalX = visibleFrame.midX - panelSize.width / 2
@@ -200,7 +154,6 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
             snappedXGuide = visibleFrame.maxX - margin
         }
 
-        // Vertical snap targets: top margin, upper-third default (22%), center Y, bottom margin
         let rawTopY = rawOrigin.y + panelSize.height
         let rawCenterY = rawOrigin.y + panelSize.height / 2
         let upperThirdTopY = visibleFrame.maxY - (visibleFrame.height * 0.22)
@@ -219,7 +172,6 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
             snappedYGuide = visibleFrame.minY + margin
         }
 
-        // Trigger subtle haptic feedback when newly snapping onto a guide
         if (snappedXGuide != nil && snappedXGuide != lastSnappedX) ||
            (snappedYGuide != nil && snappedYGuide != lastSnappedY) {
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
@@ -227,12 +179,11 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
         lastSnappedX = snappedXGuide
         lastSnappedY = snappedYGuide
 
-        // Clamp within screen bounds
         finalX = max(visibleFrame.minX + 4, min(finalX, visibleFrame.maxX - panelSize.width - 4))
         finalY = max(visibleFrame.minY + 4, min(finalY, visibleFrame.maxY - panelSize.height - 4))
 
         self.setFrameOrigin(NSPoint(x: finalX, y: finalY))
-        SnapGuidePanel.shared.show(on: visibleFrame, snappedX: snappedXGuide, snappedY: snappedYGuide)
+        SnapGuideOverlay.shared.show(on: visibleFrame, snappedX: snappedXGuide, snappedY: snappedYGuide)
     }
 
     public func endHeaderDrag() {
@@ -241,14 +192,12 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
         dragStartOrigin = nil
         lastSnappedX = nil
         lastSnappedY = nil
-        SnapGuidePanel.shared.hide()
-        saveCurrentPosition()
+        SnapGuideOverlay.shared.hide()
+        PalettePositionStore.save(frame: self.frame)
     }
 
-    private func saveCurrentPosition() {
-        UserDefaults.standard.set(Double(self.frame.origin.x), forKey: savedXKey)
-        UserDefaults.standard.set(Double(self.frame.maxY), forKey: savedTopYKey)
-        UserDefaults.standard.set(true, forKey: hasSavedPositionKey)
+    public func resetPosition() {
+        PalettePositionStore.reset()
     }
 
     // MARK: - Window Delegate
@@ -265,13 +214,7 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
 
     public func windowDidMove(_ notification: Notification) {
         guard !isProgrammaticFrameUpdate, self.isVisible else { return }
-        saveCurrentPosition()
-    }
-
-    public func resetPosition() {
-        UserDefaults.standard.removeObject(forKey: savedXKey)
-        UserDefaults.standard.removeObject(forKey: savedTopYKey)
-        UserDefaults.standard.set(false, forKey: hasSavedPositionKey)
+        PalettePositionStore.save(frame: self.frame)
     }
 
     // MARK: - Local Keyboard Navigation
@@ -287,39 +230,32 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             let hasShift = flags.contains(.shift)
 
-            // Escape (53)
             if keyCode == 53 {
                 let screenshotUIActive = !NSRunningApplication.runningApplications(
                     withBundleIdentifier: "com.apple.screencaptureui"
                 ).isEmpty
-                if screenshotUIActive {
-                    return event
-                }
+                if screenshotUIActive { return event }
                 self.dismiss(restorePreviousApp: true)
                 return nil
             }
 
-            // Return / Enter (36)
             if keyCode == 36 {
                 self.commitSelected()
                 return nil
             }
 
-            // Up Arrow (126) or Shift+Tab (48 + shift)
             if keyCode == 126 || (keyCode == 48 && hasShift) {
-                self.moveSelection(delta: -1)
+                self.viewModel.moveSelection(delta: -1)
                 return nil
             }
 
-            // Down Arrow (125) or Tab (48)
             if keyCode == 125 || keyCode == 48 {
-                self.moveSelection(delta: 1)
+                self.viewModel.moveSelection(delta: 1)
                 return nil
             }
 
-            // Space (49): always commit top/selected match when a query is typed
             if keyCode == 49 && !flags.contains(.option) {
-                if !self.state.query.isEmpty && !self.state.candidates.isEmpty {
+                if !self.viewModel.query.isEmpty && !self.viewModel.candidates.isEmpty {
                     self.commitSelected()
                 } else {
                     self.dismiss(restorePreviousApp: true)
@@ -340,84 +276,48 @@ public final class CandidatePanel: NSPanel, NSWindowDelegate {
 
     // MARK: - Actions
 
-    private func moveSelection(delta: Int) {
-        guard !state.candidates.isEmpty else { return }
-        let next = state.selectedIndex + delta
-        if next >= 0 && next < state.candidates.count {
-            state.selectedIndex = next
-        }
-    }
-
     private func commitSelected() {
-        guard !state.candidates.isEmpty, state.selectedIndex < state.candidates.count else {
+        guard !viewModel.candidates.isEmpty, viewModel.selectedIndex < viewModel.candidates.count else {
             dismiss(restorePreviousApp: true)
             return
         }
-        commitIndex(state.selectedIndex)
+        commitIndex(viewModel.selectedIndex)
     }
 
     public func commitIndex(_ index: Int) {
-        guard index < state.candidates.count else { return }
-        let symbol = state.candidates[index].symbol
+        guard index < viewModel.candidates.count else { return }
+        let symbol = viewModel.candidates[index].symbol
         let targetApp = previousApp
 
         dismiss(restorePreviousApp: false)
         targetApp?.activate()
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
-            TextInsertionEngine.insert(symbol: symbol)
+            UnicodeTextInserter.insert(symbol: symbol)
         }
     }
 
     public func copyIndex(_ index: Int) {
-        guard index < state.candidates.count else { return }
-        let symbol = state.candidates[index].symbol
-        TextInsertionEngine.copyToClipboard(symbol)
+        guard index < viewModel.candidates.count else { return }
+        UnicodeTextInserter.copyToClipboard(viewModel.candidates[index].symbol)
     }
 
     // MARK: - Positioning
 
     public func updatePanelFrame() {
         guard let host = hostingView else { return }
-        let fittingSize = host.fittingSize
-        let targetFrame = resolveFrame(for: fittingSize)
+        let targetFrame = PalettePositionStore.resolveFrame(for: host.fittingSize, activeScreen: screenForActiveContext())
 
         isProgrammaticFrameUpdate = true
         self.setFrame(targetFrame, display: true)
         isProgrammaticFrameUpdate = false
     }
 
-    private func resolveFrame(for size: NSSize) -> NSRect {
-        let activeScreen = screenForActiveContext()
-        let visibleFrame = activeScreen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-
-        var targetX: CGFloat
-        var targetTopY: CGFloat
-
-        if UserDefaults.standard.bool(forKey: hasSavedPositionKey) {
-            targetX = CGFloat(UserDefaults.standard.double(forKey: savedXKey))
-            targetTopY = CGFloat(UserDefaults.standard.double(forKey: savedTopYKey))
-
-            let savedPoint = NSPoint(x: targetX + size.width / 2, y: targetTopY - 20)
-            let containingScreen = NSScreen.screens.first { $0.visibleFrame.contains(savedPoint) }
-            let clampFrame = containingScreen?.visibleFrame ?? visibleFrame
-
-            targetX = max(clampFrame.minX + 8, min(targetX, clampFrame.maxX - size.width - 8))
-            targetTopY = max(clampFrame.minY + size.height + 8, min(targetTopY, clampFrame.maxY - 8))
-        } else {
-            targetX = visibleFrame.midX - (size.width / 2.0)
-            targetTopY = visibleFrame.maxY - (visibleFrame.height * 0.22)
-        }
-
-        let targetY = targetTopY - size.height
-        return NSRect(x: targetX, y: targetY, width: size.width, height: size.height)
-    }
-
     private func screenForActiveContext() -> NSScreen? {
-        return screenForPoint(NSEvent.mouseLocation) ?? NSScreen.main ?? NSScreen.screens.first
+        screenForPoint(NSEvent.mouseLocation) ?? NSScreen.main ?? NSScreen.screens.first
     }
 
     private func screenForPoint(_ point: NSPoint) -> NSScreen? {
-        return NSScreen.screens.first { $0.frame.contains(point) }
+        NSScreen.screens.first { $0.frame.contains(point) }
     }
 }

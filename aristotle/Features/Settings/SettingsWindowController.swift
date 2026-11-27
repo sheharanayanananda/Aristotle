@@ -1,16 +1,14 @@
 //
-//  MainWindowController.swift
-//  aristotle
-//
-//  Created by Aristotle.
+//  SettingsWindowController.swift
+//  Aristotle
 //
 
 import Cocoa
 import SwiftUI
 
 @MainActor
-public final class MainWindowController: NSObject, NSWindowDelegate {
-    public static let shared = MainWindowController()
+public final class SettingsWindowController: NSObject, NSWindowDelegate {
+    public static let shared = SettingsWindowController()
 
     private var window: NSWindow?
 
@@ -20,7 +18,7 @@ public final class MainWindowController: NSObject, NSWindowDelegate {
 
     public func showWindow() {
         if window == nil {
-            let hostingController = NSHostingController(rootView: MainAppView())
+            let hostingController = NSHostingController(rootView: SettingsWindowView())
             let newWindow = NSWindow(contentViewController: hostingController)
             newWindow.title = "Aristotle"
             let windowSize = NSSize(width: 760, height: 500)
@@ -31,9 +29,7 @@ public final class MainWindowController: NSObject, NSWindowDelegate {
             newWindow.collectionBehavior.insert(.fullScreenNone)
             newWindow.standardWindowButton(.zoomButton)?.isEnabled = false
 
-            // Native macOS toolbar configuration for standard titlebar metrics & traffic lights inset
             let toolbar = NSToolbar(identifier: "AristotleSettingsToolbar")
-            toolbar.showsBaselineSeparator = false
             newWindow.toolbar = toolbar
             newWindow.toolbarStyle = .unified
             newWindow.titleVisibility = .hidden
@@ -45,7 +41,6 @@ public final class MainWindowController: NSObject, NSWindowDelegate {
             self.window = newWindow
         }
 
-        // Show in Dock while window is open, then activate and bring to front
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
@@ -53,7 +48,6 @@ public final class MainWindowController: NSObject, NSWindowDelegate {
     }
 
     public func windowWillClose(_ notification: Notification) {
-        // Return to menu bar accessory mode when the window is closed
         NSApp.setActivationPolicy(.accessory)
     }
 }

@@ -1,29 +1,23 @@
 //
-//  SnapGuidePanel.swift
-//  aristotle
-//
-//  Created by Aristotle.
+//  SnapGuideOverlay.swift
+//  Aristotle
 //
 
 import Cocoa
-import Combine
+import Observation
 import SwiftUI
 
-public struct SnapGuideState: Equatable {
+@Observable
+public final class SnapGuideState {
     public var snappedX: CGFloat? = nil
     public var snappedY: CGFloat? = nil
     public var screenFrame: NSRect = .zero
 }
 
-public final class SnapGuideObservable: ObservableObject {
-    @Published public var state = SnapGuideState()
-}
+public final class SnapGuideOverlay: NSPanel {
+    public static let shared = SnapGuideOverlay()
 
-public final class SnapGuidePanel: NSPanel {
-    public static let shared = SnapGuidePanel()
-
-    private let observable = SnapGuideObservable()
-    private var hostingView: NSHostingView<SnapGuideView>?
+    private let guideState = SnapGuideState()
 
     private init() {
         super.init(
@@ -40,18 +34,14 @@ public final class SnapGuidePanel: NSPanel {
         self.ignoresMouseEvents = true
         self.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
 
-        let view = SnapGuideView(observable: observable)
-        let hosting = NSHostingView(rootView: view)
-        self.contentView = hosting
-        self.hostingView = hosting
+        self.contentView = NSHostingView(rootView: SnapGuideCanvasView(state: guideState))
     }
 
     public func show(on visibleFrame: NSRect, snappedX: CGFloat?, snappedY: CGFloat?) {
-        observable.state = SnapGuideState(
-            snappedX: snappedX,
-            snappedY: snappedY,
-            screenFrame: visibleFrame
-        )
+        guideState.snappedX = snappedX
+        guideState.snappedY = snappedY
+        guideState.screenFrame = visibleFrame
+
         if self.frame != visibleFrame {
             self.setFrame(visibleFrame, display: true)
         }
@@ -63,11 +53,11 @@ public final class SnapGuidePanel: NSPanel {
     }
 }
 
-private struct SnapGuideView: View {
-    @ObservedObject var observable: SnapGuideObservable
+private struct SnapGuideCanvasView: View {
+    let state: SnapGuideState
 
     var body: some View {
-        let frame = observable.state.screenFrame
+        let frame = state.screenFrame
         let width = frame.width
         let height = frame.height
 
@@ -79,14 +69,12 @@ private struct SnapGuideView: View {
             let centerY = height / 2
             let upperThirdY = height * 0.22
 
-            // Reference vertical lines (X in AppKit coordinates relative to visibleFrame.minX)
             let vLines: [(appKitX: CGFloat, localX: CGFloat)] = [
                 (frame.minX + margin, margin),
                 (frame.midX, centerX),
                 (frame.maxX - margin, width - margin)
             ]
 
-            // Reference horizontal lines (Y in AppKit coordinates, converted to SwiftUI top-down localY)
             let upperThirdAppKitY = frame.maxY - upperThirdY
             let hLines: [(appKitY: CGFloat, localY: CGFloat)] = [
                 (frame.maxY - margin, margin),
@@ -99,7 +87,7 @@ private struct SnapGuideView: View {
             let activeStyle = StrokeStyle(lineWidth: 1.5)
 
             for line in vLines {
-                let isSnapped = observable.state.snappedX.map { abs($0 - line.appKitX) < 1.5 } ?? false
+                let isSnapped = state.snappedX.map { abs($0 - line.appKitX) < 1.5 } ?? false
                 var path = Path()
                 path.move(to: CGPoint(x: line.localX, y: 0))
                 path.addLine(to: CGPoint(x: line.localX, y: size.height))
@@ -111,7 +99,7 @@ private struct SnapGuideView: View {
             }
 
             for line in hLines {
-                let isSnapped = observable.state.snappedY.map { abs($0 - line.appKitY) < 1.5 } ?? false
+                let isSnapped = state.snappedY.map { abs($0 - line.appKitY) < 1.5 } ?? false
                 var path = Path()
                 path.move(to: CGPoint(x: 0, y: line.localY))
                 path.addLine(to: CGPoint(x: size.width, y: line.localY))

@@ -1,27 +1,22 @@
 //
-//  aristotleApp.swift
-//  aristotle
-//
-//  Created by Aristotle.
+//  AristotleApp.swift
+//  Aristotle
 //
 
 import SwiftUI
-import AppKit
 
 @main
-struct aristotleApp: App {
+struct AristotleApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     var body: some Scene {
         MenuBarExtra("Aristotle", image: "MenuBarIcon") {
-            Button("Aristotle") {}
-                .keyboardShortcut(.space, modifiers: .option)
-                .disabled(true)
+            Text("Aristotle · ⌥Space")
 
             Divider()
 
             Button("Open Aristotle") {
-                MainWindowController.shared.showWindow()
+                SettingsWindowController.shared.showWindow()
             }
 
             Divider()

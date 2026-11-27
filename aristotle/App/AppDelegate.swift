@@ -1,12 +1,9 @@
 //
 //  AppDelegate.swift
-//  aristotle
-//
-//  Created by Aristotle.
+//  Aristotle
 //
 
 import Cocoa
-import ApplicationServices
 import CoreText
 import OSLog
 
@@ -18,24 +15,17 @@ public class AppDelegate: NSObject, NSApplicationDelegate {
 
         registerCustomFonts()
 
-        // Check Accessibility Trust
-        let isTrusted = AXIsProcessTrustedWithOptions([
-            kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true
-        ] as CFDictionary)
-
-        if isTrusted {
+        if AccessibilityService.isTrusted(prompt: true) {
             logger.info("Accessibility permissions verified: Trusted.")
         } else {
             logger.warning("Accessibility permissions not yet granted. Prompting user.")
         }
 
-        // Start Global Event Tap
-        GlobalEventTapManager.shared.start()
-        logger.info("Aristotle background assistant active and listening for Option + Space.")
+        HotkeyMonitor.shared.start()
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
-        GlobalEventTapManager.shared.stop()
+        HotkeyMonitor.shared.stop()
     }
 
     private func registerCustomFonts() {
