@@ -12,27 +12,11 @@ import OSLog
 
 public class AppDelegate: NSObject, NSApplicationDelegate {
     private let logger = Logger(subsystem: "com.humanstudio.aristotle", category: "AppDelegate")
-    private var appearanceObserver: NSKeyValueObservation?
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         logger.info("Aristotle launching...")
 
         registerCustomFonts()
-        updateDockIcon()
-
-        appearanceObserver = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
-            DispatchQueue.main.async {
-                self?.updateDockIcon()
-            }
-        }
-
-        DistributedNotificationCenter.default().addObserver(
-            forName: NSNotification.Name("AppleInterfaceThemeChangedNotification"),
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            self?.updateDockIcon()
-        }
 
         // Check Accessibility Trust
         let isTrusted = AXIsProcessTrustedWithOptions([
@@ -51,25 +35,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
-        appearanceObserver?.invalidate()
-        DistributedNotificationCenter.default().removeObserver(self)
         GlobalEventTapManager.shared.stop()
-    }
-
-    public func updateDockIcon() {
-        let isDark: Bool = {
-            if let style = UserDefaults.standard.string(forKey: "AppleInterfaceStyle") {
-                return style.lowercased() == "dark"
-            }
-            return NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        }()
-
-        let iconName = isDark ? "DockIconDark" : "DockIconLight"
-        if let image = NSImage(named: iconName) {
-            NSApp.applicationIconImage = image
-            NSApp.dockTile.display()
-            logger.info("Updated Dock icon to: \(iconName) (isDark: \(isDark))")
-        }
     }
 
     private func registerCustomFonts() {

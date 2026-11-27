@@ -45,7 +45,6 @@ public final class MainWindowController: NSObject, NSWindowDelegate {
 
         // Show in Dock while window is open, then activate and bring to front
         NSApp.setActivationPolicy(.regular)
-        (NSApp.delegate as? AppDelegate)?.updateDockIcon()
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
         window?.orderFrontRegardless()
