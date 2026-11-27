@@ -48,9 +48,7 @@
         {
           "package": "fuse-swift",
           "product-name": "Fuse",
-          "build-phase": {
-            "build-phase": "frameworks",
-          },
+          "build-phase": { "build-phase": "frameworks" },
         },
       ],
       "build-settings": {
@@ -98,9 +96,7 @@
         {
           "package": "fuse-swift",
           "product-name": "Fuse",
-          "build-phase": {
-            "build-phase": "frameworks",
-          },
+          "build-phase": { "build-phase": "frameworks" },
         },
       ],
       "build-settings": {
@@ -138,9 +134,7 @@
         {
           "package": "fuse-swift",
           "product-name": "Fuse",
-          "build-phase": {
-            "build-phase": "frameworks",
-          },
+          "build-phase": { "build-phase": "frameworks" },
         },
       ],
       "build-settings": {
