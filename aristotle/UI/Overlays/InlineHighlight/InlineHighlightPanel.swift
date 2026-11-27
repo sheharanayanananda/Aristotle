@@ -36,8 +36,8 @@ public final class InlineHighlightPanel: NSPanel {
         self.hostingView = hosting
     }
 
-    public func update(rect: NSRect) {
-        guard rect.width > 0 && rect.height > 0 else {
+    public func update(rect: NSRect?) {
+        guard let rect = rect, rect.width > 0 && rect.height > 0 else {
             hide()
             return
         }
@@ -54,11 +54,11 @@ struct InlineHighlightView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .fill(Color.accentColor.opacity(0.18))
+                .fill(AcademiaTheme.highlightSelection)
 
             RoundedRectangle(cornerRadius: 1, style: .continuous)
-                .fill(Color.accentColor.opacity(0.85))
-                .frame(height: 2)
+                .fill(AcademiaTheme.accent.opacity(0.85))
+                .frame(height: 1.5)
                 .padding(.horizontal, 1)
         }
     }

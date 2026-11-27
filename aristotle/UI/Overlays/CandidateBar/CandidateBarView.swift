@@ -19,44 +19,45 @@ public struct CandidateBarView: View {
     }
 
     public var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 2) {
             ForEach(Array(candidates.prefix(9).enumerated()), id: \.element.id) { index, item in
                 let isSelected = (index == selectedIndex)
 
-                VStack(spacing: 2) {
-                    Text(item.symbol)
-                        .font(.system(size: 24, weight: .regular, design: .serif))
-                        .foregroundColor(isSelected ? .white : Color(nsColor: .labelColor))
-                        .frame(minWidth: 36, minHeight: 30)
-
-                    Text("\(index + 1)")
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        .foregroundColor(isSelected ? Color.white.opacity(0.9) : Color(nsColor: .secondaryLabelColor))
-                }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 5)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isSelected ? Color.accentColor : Color.clear)
-                )
-                .contentShape(Rectangle())
-                .onTapGesture {
+                Button(action: {
                     onSelect?(index)
+                }) {
+                    VStack(spacing: 1) {
+                        Text(item.symbol)
+                            .font(.system(size: 20, weight: .regular, design: .serif))
+                            .foregroundColor(isSelected ? .white : AcademiaTheme.textPrimary)
+                            .frame(minWidth: 28, minHeight: 24)
+
+                        Text("\(index + 1)")
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundColor(isSelected ? Color.white.opacity(0.9) : AcademiaTheme.textSecondary)
+                    }
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(isSelected ? AcademiaTheme.accent : Color.clear)
+                    )
                 }
+                .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 4)
+        .padding(.vertical, 3)
         .background(
             ZStack {
                 VisualEffectBlur(material: .hudWindow, blendingMode: .behindWindow)
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.white.opacity(0.18), lineWidth: 0.8)
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .stroke(AcademiaTheme.border.opacity(0.35), lineWidth: 0.8)
             }
         )
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .shadow(color: Color.black.opacity(0.35), radius: 10, x: 0, y: 5)
-        .padding(6)
+        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .shadow(color: Color.black.opacity(0.22), radius: 8, x: 0, y: 3)
+        .padding(3)
     }
 }
 

@@ -21,15 +21,39 @@ public final class GlobalEventTapManager {
     private var typedCount = 0
     private var currentCandidates: [SymbolItem] = []
     private var selectedIndex = 0
-    private var startCaretRect: NSRect = .zero
-    private var activeCaretRect: NSRect = .zero
+    private var startCaretRect: NSRect? = nil
+    private var capturingPID: pid_t = 0
 
-    private init() {}
+    private init() {
+        setupWorkspaceObservers()
+    }
+
+    private func setupWorkspaceObservers() {
+        let center = NSWorkspace.shared.notificationCenter
+        // Cancel only when the app that was BEING typed into deactivates (user switched away from it).
+        // Do NOT observe didActivateApplication — that fires for Aristotle itself or the screencap preview
+        // and would incorrectly dismiss the bar.
+        center.addObserver(
+            forName: NSWorkspace.didDeactivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let self = self, self.isCapturing else { return }
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+            // Only cancel if the app that deactivated is the one we were capturing input from
+            if app.processIdentifier == self.capturingPID {
+                self.cancel()
+            }
+        }
+    }
 
     public func start() {
         guard eventTap == nil else { return }
 
-        let eventMask = (1 << CGEventType.keyDown.rawValue)
+        let eventMask = (1 << CGEventType.keyDown.rawValue) |
+                        (1 << CGEventType.leftMouseDown.rawValue) |
+                        (1 << CGEventType.rightMouseDown.rawValue) |
+                        (1 << CGEventType.otherMouseDown.rawValue)
 
         let observer = UnsafeMutableRawPointer(Unmanaged.passUnretained(self).toOpaque())
 
@@ -78,6 +102,26 @@ public final class GlobalEventTapManager {
             return Unmanaged.passRetained(event)
         }
 
+        // Handle mouse click outside: dismiss Aristotle if user clicks elsewhere
+        if type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown {
+            if isCapturing {
+                let location = event.location
+                let primaryScreenHeight = NSScreen.screens.first?.frame.height ?? 900
+                let flippedClickPoint = NSPoint(x: location.x, y: primaryScreenHeight - location.y)
+
+                // If click is on the CandidatePanel, let it pass to the panel for candidate selection
+                if CandidatePanel.shared.frame.contains(flippedClickPoint) {
+                    return Unmanaged.passRetained(event)
+                }
+
+                // Clicked outside CandidatePanel: dismiss capture and pass click through
+                DispatchQueue.main.async {
+                    self.cancel()
+                }
+            }
+            return Unmanaged.passRetained(event)
+        }
+
         guard type == .keyDown else {
             return Unmanaged.passRetained(event)
         }
@@ -85,22 +129,35 @@ public final class GlobalEventTapManager {
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
         let flags = event.flags
 
-        let hasOption = flags.contains(.maskAlternate)
+        let hasOption  = flags.contains(.maskAlternate)
         let hasCommand = flags.contains(.maskCommand)
         let hasControl = flags.contains(.maskControl)
+        let hasShift   = flags.contains(.maskShift)
 
         // 1. Detect Trigger Shortcut (Option + Space: keyCode 49)
+        //    Capture the PID + caret synchronously here (in the event-tap thread) so we have
+        //    the right target app before anything else changes focus.
         if !isCapturing && hasOption && !hasCommand && !hasControl && keyCode == 49 {
+            // Grab the frontmost app PID right now, before async dispatch
+            let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+            let caretRect = pid > 0 ? AXCaretTracker.getCaretRect(forPID: pid) : nil
             DispatchQueue.main.async {
-                self.startCapture()
+                self.startCapture(pid: pid, caretRect: caretRect)
             }
             return nil // Swallow Option+Space
         }
 
         // 2. Process keystrokes while capturing
         if isCapturing {
-            // Cancel capture if Command or Control is pressed (user is performing a hotkey in the host app)
+            // Cancel capture if Command or Control is pressed —
+            // BUT let macOS screenshot shortcuts (Cmd+Shift+3/4/5/6) pass through WITHOUT cancelling
             if hasCommand || hasControl {
+                // Screenshot key codes: 3→20, 4→21, 5→23, 6→22 (US layout)
+                let screenshotKeyCodes: [Int64] = [20, 21, 22, 23]
+                if hasCommand && hasShift && screenshotKeyCodes.contains(keyCode) {
+                    // Let the screenshot shortcut through; keep Aristotle active
+                    return Unmanaged.passRetained(event)
+                }
                 DispatchQueue.main.async {
                     self.cancel()
                 }
@@ -148,7 +205,6 @@ public final class GlobalEventTapManager {
                     }
                     return nil // Swallow Space and commit
                 } else {
-                    // Empty buffer or no candidates: cancel and let space pass through
                     DispatchQueue.main.async {
                         self.cancel()
                     }
@@ -198,7 +254,7 @@ public final class GlobalEventTapManager {
                 }
             }
 
-            // Other keys (e.g. arrow up/down, etc.): cancel and pass through
+            // Other keys (e.g. arrow up/down): cancel and pass through
             DispatchQueue.main.async {
                 self.cancel()
             }
@@ -210,13 +266,16 @@ public final class GlobalEventTapManager {
 
     // MARK: - State Management
 
-    private func startCapture() {
+    /// Start capture. PID and initial caret rect are captured synchronously in the event tap
+    /// and passed here so we have the correct source app even if focus shifts before async runs.
+    private func startCapture(pid: pid_t, caretRect: NSRect?) {
         isCapturing = true
         searchBuffer = ""
         typedCount = 0
         selectedIndex = 0
-        startCaretRect = AXCaretTracker.getCurrentCaretRect()
-        activeCaretRect = startCaretRect
+        capturingPID = pid
+        // Lock the start caret rect; this is what the candidate panel and highlight anchors to
+        startCaretRect = caretRect
         currentCandidates = SymbolRegistry.shared.allSymbols
         updatePanels()
     }
@@ -236,7 +295,6 @@ public final class GlobalEventTapManager {
         }
         selectedIndex = 0
         updatePanels()
-        scheduleCaretRefresh()
     }
 
     private func appendCharacters(_ chars: String) {
@@ -246,19 +304,6 @@ public final class GlobalEventTapManager {
         selectedIndex = 0
         currentCandidates = SymbolRegistry.shared.search(query: searchBuffer)
         updatePanels()
-        scheduleCaretRefresh()
-    }
-
-    private func scheduleCaretRefresh() {
-        // Query caret position after host application has rendered the character
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.025) { [weak self] in
-            guard let self = self, self.isCapturing else { return }
-            let freshCaret = AXCaretTracker.getCurrentCaretRect()
-            if freshCaret != .zero {
-                self.activeCaretRect = freshCaret
-                self.updatePanels()
-            }
-        }
     }
 
     private func cycleSelection(forward: Bool) {
@@ -296,6 +341,8 @@ public final class GlobalEventTapManager {
         typedCount = 0
         currentCandidates = []
         selectedIndex = 0
+        startCaretRect = nil
+        capturingPID = 0
         CandidatePanel.shared.hide()
         InlineHighlightPanel.shared.hide()
     }
@@ -307,10 +354,11 @@ public final class GlobalEventTapManager {
             return
         }
 
+        // Always use startCaretRect so the panel stays anchored to where typing began
         CandidatePanel.shared.update(
             candidates: currentCandidates,
             selectedIndex: selectedIndex,
-            caretRect: activeCaretRect,
+            caretRect: startCaretRect,
             onSelect: { [weak self] index in
                 self?.commitIndex(index)
             }
@@ -320,34 +368,27 @@ public final class GlobalEventTapManager {
     }
 
     private func updateHighlight() {
-        guard isCapturing else {
+        guard isCapturing, let start = startCaretRect else {
             InlineHighlightPanel.shared.hide()
             return
         }
 
-        let highlightRect: NSRect
-        if typedCount > 0 {
-            let minX = min(startCaretRect.origin.x, activeCaretRect.origin.x)
-            let maxX = max(startCaretRect.origin.x + startCaretRect.width, activeCaretRect.origin.x + activeCaretRect.width)
-            let estimatedWidth = CGFloat(typedCount) * 8.5
-            let effectiveWidth = max(maxX - minX, estimatedWidth)
-            let height = max(startCaretRect.height, activeCaretRect.height, 16.0)
-            let y = min(startCaretRect.origin.y, activeCaretRect.origin.y)
-
-            highlightRect = NSRect(
-                x: startCaretRect.origin.x - 1,
-                y: y - 1,
-                width: effectiveWidth + 2,
-                height: height + 2
-            )
-        } else {
-            highlightRect = NSRect(
-                x: startCaretRect.origin.x - 1,
-                y: startCaretRect.origin.y - 1,
-                width: max(startCaretRect.width, 3),
-                height: max(startCaretRect.height, 16) + 2
-            )
+        guard typedCount > 0 else {
+            InlineHighlightPanel.shared.hide()
+            return
         }
+
+        // Use only character-count estimation — never expand based on caret-rect difference,
+        // which is unreliable across apps and can span the entire text field.
+        let estimatedCharWidth: CGFloat = 9.0
+        let estimatedWidth = min(CGFloat(typedCount) * estimatedCharWidth, 300.0)
+
+        let highlightRect = NSRect(
+            x: start.origin.x - 1,
+            y: start.origin.y - 1,
+            width: estimatedWidth + 2,
+            height: max(start.height, 14) + 2
+        )
 
         InlineHighlightPanel.shared.update(rect: highlightRect)
     }
