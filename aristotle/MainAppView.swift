@@ -19,9 +19,18 @@ public enum NavigationSection: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .characters: return "character.book.closed"
-        case .preferences: return "gearshape"
-        case .account: return "person.crop.circle"
-        case .status: return "info.circle"
+        case .preferences: return "gearshape.fill"
+        case .account: return "person.crop.circle.fill"
+        case .status: return "info.circle.fill"
+        }
+    }
+
+    var badgeColor: Color {
+        switch self {
+        case .characters: return Color.blue
+        case .preferences: return Color(NSColor.systemGray)
+        case .account: return Color(red: 0.38, green: 0.35, blue: 0.85)
+        case .status: return Color.orange
         }
     }
 }
@@ -44,10 +53,26 @@ public struct MainAppView: View {
     public var body: some View {
         NavigationSplitView {
             List(NavigationSection.allCases, selection: $selectedSection) { section in
-                Label(section.rawValue, systemImage: section.systemImage)
-                    .tag(section)
+                HStack(spacing: 10) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(section.badgeColor)
+                            .frame(width: 24, height: 24)
+
+                        Image(systemName: section.systemImage)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.white)
+                    }
+
+                    Text(section.rawValue)
+                        .font(.system(size: 13, weight: .regular))
+
+                    Spacer()
+                }
+                .padding(.vertical, 3)
+                .tag(section)
             }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
             .listStyle(.sidebar)
         } detail: {
             Group {
@@ -275,11 +300,15 @@ public struct MainAppView: View {
                 .frame(maxWidth: 460)
                 .padding(.vertical, 8)
 
-            HStack(spacing: 12) {
-                Image(systemName: isAccessibilityGranted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundColor(isAccessibilityGranted ? .green : .orange)
-                    .font(.title2)
-                    .frame(width: 24)
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(isAccessibilityGranted ? Color.green : Color.orange)
+                        .frame(width: 28, height: 28)
+                    Image(systemName: isAccessibilityGranted ? "checkmark" : "exclamationmark")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.white)
+                }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Accessibility Permission")
@@ -302,15 +331,26 @@ public struct MainAppView: View {
                     }
                 }
             }
-            .padding()
+            .padding(14)
             .frame(maxWidth: 460)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.1)))
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(NSColor.controlBackgroundColor))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(Color.secondary.opacity(0.12), lineWidth: 0.5)
+                    )
+            )
 
-            HStack(spacing: 12) {
-                Image(systemName: "keyboard")
-                    .foregroundColor(.secondary)
-                    .font(.title2)
-                    .frame(width: 24)
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(Color(NSColor.systemGray))
+                        .frame(width: 28, height: 28)
+                    Image(systemName: "keyboard")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.white)
+                }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("macOS Keyboard Settings")
@@ -329,9 +369,16 @@ public struct MainAppView: View {
                 }
                 .buttonStyle(.bordered)
             }
-            .padding()
+            .padding(14)
             .frame(maxWidth: 460)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.1)))
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(NSColor.controlBackgroundColor))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(Color.secondary.opacity(0.12), lineWidth: 0.5)
+                    )
+            )
 
             Spacer()
         }
