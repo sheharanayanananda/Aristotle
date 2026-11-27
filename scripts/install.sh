@@ -18,12 +18,13 @@ DEST_DIR="/Applications"
 
 echo "=== Installing to $DEST_DIR ==="
 killall aristotle 2>/dev/null || true
-rm -rf "$DEST_DIR/aristotle.app"
-cp -R "$BUILT_APP_PATH" "$DEST_DIR/"
+killall Aristotle 2>/dev/null || true
+rm -rf "$DEST_DIR/aristotle.app" "$DEST_DIR/Aristotle.app"
+cp -R "$BUILT_APP_PATH" "$DEST_DIR/Aristotle.app"
 
 echo "=== Launching Aristotle ==="
 sleep 1
-open "$DEST_DIR/aristotle.app"
+open "$DEST_DIR/Aristotle.app"
 
 echo "=== Done! ==="
 echo "Aristotle is installed and running in your macOS menu bar."
