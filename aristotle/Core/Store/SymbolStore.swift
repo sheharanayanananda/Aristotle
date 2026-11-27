@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import Fuse
 import Observation
 
 @Observable
@@ -14,6 +15,7 @@ public final class SymbolStore {
 
     private let customSymbolsKey = "Aristotle_CustomSymbols"
     private var builtInSymbols: [SymbolItem] = []
+    private let fuse = Fuse(location: 0, distance: 100, threshold: 0.38, maxPatternLength: 32, isCaseSensitive: false)
 
     public init() {
         loadBuiltInSymbols()
@@ -24,46 +26,86 @@ public final class SymbolStore {
         customSymbols + builtInSymbols
     }
 
+    public func filter(query: String, category: String = "All", limit: Int = 200) -> [SymbolItem] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = trimmed.isEmpty ? allSymbols : search(query: trimmed, limit: max(limit, 200))
+        let filtered = category == "All" ? base : base.filter { $0.category == category }
+        return Array(filtered.prefix(limit))
+    }
+
     public func search(query: String, limit: Int = 9) -> [SymbolItem] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
+
+        let items = allSymbols
+        let names = items.map(\.name)
+        let fuseResults = fuse.search(trimmed, in: names)
+
+        var scored: [(item: SymbolItem, score: Double)] = []
+        var seenIndices = Set<Int>()
+
+        for result in fuseResults {
+            let item = items[result.index]
+            var adjustedScore = result.score
+
+            // Prioritize exact case-sensitive match (e.g. "Alpha" -> Α, "alpha" -> α),
+            // then exact case-insensitive match, then prefix match.
+            if item.name == trimmed {
+                adjustedScore -= 0.25
+            } else if item.name.lowercased() == trimmed.lowercased() {
+                adjustedScore -= 0.15
+            } else if item.name.hasPrefix(trimmed) {
+                adjustedScore -= 0.08
+            } else if item.name.lowercased().hasPrefix(trimmed.lowercased()) {
+                adjustedScore -= 0.05
+            }
+
+            if let queryFirst = trimmed.first,
+               let nameFirst = item.name.first {
+                if queryFirst == nameFirst {
+                    adjustedScore -= 0.14
+                } else if queryFirst.lowercased() == nameFirst.lowercased() {
+                    adjustedScore -= 0.10
+                }
+            }
+
+            scored.append((item: item, score: adjustedScore))
+            seenIndices.insert(result.index)
+        }
+
+        // Also allow direct symbol or category match if not already matched by name
         let lowerTrimmed = trimmed.lowercased()
+        for (index, item) in items.enumerated() where !seenIndices.contains(index) {
+            if item.symbol == trimmed {
+                scored.append((item: item, score: -0.3))
+            } else if item.category.lowercased().contains(lowerTrimmed) {
+                scored.append((item: item, score: 0.48))
+            }
+        }
 
-        var exactCaseMatches: [SymbolItem] = []
-        var exactCaseInsensitiveMatches: [SymbolItem] = []
-        var prefixMatches: [SymbolItem] = []
-        var containsMatches: [SymbolItem] = []
-        var fuzzyMatches: [SymbolItem] = []
+        // Sort by best match score (lowest score first), then shorter name, then alphabetical
+        scored.sort { lhs, rhs in
+            if abs(lhs.score - rhs.score) > 0.0001 {
+                return lhs.score < rhs.score
+            }
+            if lhs.item.name.count != rhs.item.name.count {
+                return lhs.item.name.count < rhs.item.name.count
+            }
+            return lhs.item.name < rhs.item.name
+        }
+
+        var deduplicated: [SymbolItem] = []
         var seenSymbols = Set<String>()
-
-        func appendIfNew(_ item: SymbolItem, to list: inout [SymbolItem]) {
-            if seenSymbols.insert(item.symbol).inserted {
-                list.append(item)
+        for entry in scored {
+            if seenSymbols.insert(entry.item.symbol).inserted {
+                deduplicated.append(entry.item)
+                if deduplicated.count >= limit {
+                    break
+                }
             }
         }
 
-        for item in allSymbols {
-            let itemName = item.name
-            let lowerItemName = itemName.lowercased()
-
-            if itemName == trimmed {
-                appendIfNew(item, to: &exactCaseMatches)
-            } else if lowerItemName == lowerTrimmed {
-                appendIfNew(item, to: &exactCaseInsensitiveMatches)
-            } else if lowerItemName.hasPrefix(lowerTrimmed) {
-                appendIfNew(item, to: &prefixMatches)
-            } else if lowerItemName.contains(lowerTrimmed) {
-                appendIfNew(item, to: &containsMatches)
-            } else if isFuzzyMatch(needle: lowerTrimmed, haystack: lowerItemName) {
-                appendIfNew(item, to: &fuzzyMatches)
-            }
-        }
-
-        prefixMatches.sort { $0.name.count < $1.name.count }
-        containsMatches.sort { $0.name.count < $1.name.count }
-
-        let combined = exactCaseMatches + exactCaseInsensitiveMatches + prefixMatches + containsMatches + fuzzyMatches
-        return Array(combined.prefix(limit))
+        return deduplicated
     }
 
     public func addCustomSymbol(name: String, symbol: String, category: String = "Custom") {
@@ -80,19 +122,6 @@ public final class SymbolStore {
     public func deleteCustomSymbol(id: UUID) {
         customSymbols.removeAll { $0.id == id }
         saveCustomSymbols()
-    }
-
-    private func isFuzzyMatch(needle: String, haystack: String) -> Bool {
-        var needleIdx = needle.startIndex
-        var haystackIdx = haystack.startIndex
-
-        while needleIdx < needle.endIndex && haystackIdx < haystack.endIndex {
-            if needle[needleIdx] == haystack[haystackIdx] {
-                needleIdx = needle.index(after: needleIdx)
-            }
-            haystackIdx = haystack.index(after: haystackIdx)
-        }
-        return needleIdx == needle.endIndex
     }
 
     private func loadCustomSymbols() {

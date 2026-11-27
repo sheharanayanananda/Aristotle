@@ -8,13 +8,7 @@ import Observation
 
 @Observable
 public final class SymbolPaletteViewModel {
-    public var query: String = "" {
-        didSet {
-            if query != oldValue {
-                refreshCandidates()
-            }
-        }
-    }
+    public var query: String = ""
     public private(set) var candidates: [SymbolItem] = []
     public var selectedIndex: Int = 0
     public private(set) var openNonce: Int = 0
@@ -28,16 +22,12 @@ public final class SymbolPaletteViewModel {
     public func reset() {
         query = ""
         selectedIndex = 0
-        candidates = Array(store.allSymbols.prefix(50))
+        candidates = store.filter(query: "", limit: 50)
         openNonce += 1
     }
 
     public func refreshCandidates() {
-        if query.isEmpty {
-            candidates = Array(store.allSymbols.prefix(50))
-        } else {
-            candidates = store.search(query: query, limit: 50)
-        }
+        candidates = store.filter(query: query, limit: 50)
         selectedIndex = 0
     }
 

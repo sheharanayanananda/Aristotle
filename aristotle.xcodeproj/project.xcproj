@@ -10,6 +10,15 @@
       "Base",
     ],
   },
+  "packages": [
+    {
+      "kind": "remote",
+      "repository": "https://github.com/krisk/fuse-swift.git",
+      "version": {
+        "up-to-next-major-version": "1.4.0",
+      },
+    },
+  ],
   "files": [
     { "kind": "folder", "path": "aristotle", "target-membership": [ "aristotle" ] },
     { "kind": "folder", "path": "aristotleTests", "target-membership": [ "aristotleTests" ] },
@@ -34,6 +43,15 @@
         "compile-sources",
         "frameworks",
         "resources",
+      ],
+      "package-product-members": [
+        {
+          "package": "fuse-swift",
+          "product-name": "Fuse",
+          "build-phase": {
+            "build-phase": "frameworks",
+          },
+        },
       ],
       "build-settings": {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
@@ -76,6 +94,15 @@
         "frameworks",
         "resources",
       ],
+      "package-product-members": [
+        {
+          "package": "fuse-swift",
+          "product-name": "Fuse",
+          "build-phase": {
+            "build-phase": "frameworks",
+          },
+        },
+      ],
       "build-settings": {
         "BUNDLE_LOADER": "$(TEST_HOST)",
         "CODE_SIGN_STYLE": "Automatic",
@@ -106,6 +133,15 @@
         "compile-sources",
         "frameworks",
         "resources",
+      ],
+      "package-product-members": [
+        {
+          "package": "fuse-swift",
+          "product-name": "Fuse",
+          "build-phase": {
+            "build-phase": "frameworks",
+          },
+        },
       ],
       "build-settings": {
         "CODE_SIGN_STYLE": "Automatic",

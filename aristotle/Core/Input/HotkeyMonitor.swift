@@ -13,11 +13,27 @@ public final class HotkeyMonitor {
 
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+    private var retryTimer: Timer?
 
-    private init() {}
+    private init() {
+        setupSystemObservers()
+    }
+
+    private func setupSystemObservers() {
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.ensureTapActive()
+        }
+        center.addObserver(forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.ensureTapActive()
+        }
+    }
 
     public func start() {
-        guard eventTap == nil else { return }
+        guard eventTap == nil else {
+            ensureTapActive()
+            return
+        }
 
         let eventMask = (1 << CGEventType.keyDown.rawValue)
         let observer = UnsafeMutableRawPointer(Unmanaged.passUnretained(self).toOpaque())
@@ -34,9 +50,13 @@ public final class HotkeyMonitor {
             },
             userInfo: observer
         ) else {
-            logger.error("Failed to create CGEventTap. Ensure Accessibility permissions are granted.")
+            logger.warning("Failed to create CGEventTap; scheduling retry.")
+            scheduleRetry()
             return
         }
+
+        retryTimer?.invalidate()
+        retryTimer = nil
 
         self.eventTap = tap
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
@@ -47,6 +67,9 @@ public final class HotkeyMonitor {
     }
 
     public func stop() {
+        retryTimer?.invalidate()
+        retryTimer = nil
+
         if let tap = eventTap {
             CGEvent.tapEnable(tap: tap, enable: false)
             if let source = runLoopSource {
@@ -58,10 +81,29 @@ public final class HotkeyMonitor {
         SymbolPalettePanel.shared.dismiss(restorePreviousApp: false)
     }
 
+    private func scheduleRetry() {
+        guard retryTimer == nil else { return }
+        retryTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            self?.start()
+        }
+    }
+
+    private func ensureTapActive() {
+        if let tap = eventTap {
+            if !CGEvent.tapIsEnabled(tap: tap) {
+                CGEvent.tapEnable(tap: tap, enable: true)
+                logger.info("Re-enabled CGEventTap after wake/session change.")
+            }
+        } else {
+            start()
+        }
+    }
+
     private func handleEvent(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap = eventTap {
                 CGEvent.tapEnable(tap: tap, enable: true)
+                logger.info("Re-enabled CGEventTap after system disable (\(type.rawValue)).")
             }
             return Unmanaged.passRetained(event)
         }

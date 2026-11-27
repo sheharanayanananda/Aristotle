@@ -53,5 +53,11 @@ public struct PreferencesView: View {
             }
         }
         .formStyle(.grouped)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Color.clear.frame(width: 1, height: 28)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
     }
 }

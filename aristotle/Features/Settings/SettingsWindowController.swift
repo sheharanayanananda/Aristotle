@@ -29,8 +29,6 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
             newWindow.collectionBehavior.insert(.fullScreenNone)
             newWindow.standardWindowButton(.zoomButton)?.isEnabled = false
 
-            let toolbar = NSToolbar(identifier: "AristotleSettingsToolbar")
-            newWindow.toolbar = toolbar
             newWindow.toolbarStyle = .unified
             newWindow.titleVisibility = .hidden
             newWindow.titlebarAppearsTransparent = true

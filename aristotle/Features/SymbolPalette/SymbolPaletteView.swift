@@ -90,7 +90,7 @@ public struct SymbolPaletteView: View {
             } else {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical, showsIndicators: true) {
-                        LazyVStack(spacing: 2) {
+                        VStack(spacing: 2) {
                             ForEach(Array(viewModel.candidates.enumerated()), id: \.element.id) { index, item in
                                 SymbolRowView(
                                     item: item,
@@ -107,7 +107,7 @@ public struct SymbolPaletteView: View {
                                         }
                                     }
                                 )
-                                .id(index)
+                                .id(item.id)
                                 .frame(height: rowHeight - 2)
                             }
                         }
@@ -116,8 +116,9 @@ public struct SymbolPaletteView: View {
                     }
                     .frame(height: listHeight + 12)
                     .onChange(of: viewModel.selectedIndex) { _, newIndex in
+                        guard newIndex < viewModel.candidates.count else { return }
                         withAnimation(.easeOut(duration: 0.12)) {
-                            proxy.scrollTo(newIndex, anchor: .center)
+                            proxy.scrollTo(viewModel.candidates[newIndex].id, anchor: .center)
                         }
                     }
                 }
@@ -133,12 +134,15 @@ public struct SymbolPaletteView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .shadow(color: Color.black.opacity(0.14), radius: 6, x: 0, y: 2)
         .padding(10)
+        .onChange(of: viewModel.query) { _, _ in
+            viewModel.refreshCandidates()
+        }
         .onChange(of: viewModel.openNonce) { _, _ in
             DispatchQueue.main.async {
                 isSearchFocused = true
             }
         }
-        .onChange(of: viewModel.candidates.count) { _, _ in
+        .onChange(of: viewModel.candidates) { _, _ in
             DispatchQueue.main.async {
                 SymbolPalettePanel.shared.updatePanelFrame()
             }

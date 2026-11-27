@@ -69,5 +69,11 @@ public struct StatusAndAboutView: View {
         .onAppear {
             isAccessibilityGranted = AccessibilityService.isTrusted()
         }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Color.clear.frame(width: 1, height: 28)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
     }
 }

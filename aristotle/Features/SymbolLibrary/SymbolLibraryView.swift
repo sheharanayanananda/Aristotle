@@ -3,6 +3,7 @@
 //  Aristotle
 //
 
+import AppKit
 import SwiftUI
 
 public struct SymbolLibraryView: View {
@@ -19,14 +20,7 @@ public struct SymbolLibraryView: View {
     }
 
     private var filteredSymbols: [SymbolItem] {
-        store.allSymbols.filter { item in
-            let matchesCategory = (selectedCategory == "All") || (item.category == selectedCategory)
-            let matchesSearch = searchText.isEmpty ||
-                item.name.localizedCaseInsensitiveContains(searchText) ||
-                item.symbol.contains(searchText) ||
-                item.category.localizedCaseInsensitiveContains(searchText)
-            return matchesCategory && matchesSearch
-        }
+        store.filter(query: searchText, category: selectedCategory, limit: 200)
     }
 
     public var body: some View {
@@ -70,30 +64,86 @@ public struct SymbolLibraryView: View {
             .width(64)
         }
         .clipShape(RoundedRectangle(cornerRadius: 8))
-        .padding(16)
-        .searchable(text: $searchText, placement: .toolbar, prompt: "Search symbols...")
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
+        .padding(.top, 4)
         .toolbar {
-            ToolbarItem(placement: .automatic) {
-                Picker("Category", selection: $selectedCategory) {
-                    ForEach(categories, id: \.self) { category in
-                        Text(category).tag(category)
+            ToolbarItemGroup(placement: .navigation) {
+                NativeSearchField(text: $searchText, placeholder: "Search")
+                    .frame(width: 140)
+
+                Menu {
+                    Picker("Category", selection: $selectedCategory) {
+                        ForEach(categories, id: \.self) { category in
+                            Text(category).tag(category)
+                        }
                     }
+                    .pickerStyle(.inline)
+                } label: {
+                    Label(
+                        selectedCategory == "All" ? "Filter" : selectedCategory,
+                        systemImage: selectedCategory == "All"
+                            ? "line.3.horizontal.decrease.circle"
+                            : "line.3.horizontal.decrease.circle.fill"
+                    )
                 }
-                .labelsHidden()
-                .frame(width: 140)
+                .help("Filter by category")
             }
+
+            ToolbarSpacer(.flexible)
 
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     showingAddSheet = true
                 } label: {
-                    Label("Add Symbol", systemImage: "plus")
+                    Image(systemName: "plus")
                 }
                 .buttonStyle(.borderedProminent)
+                .help("Add Symbol")
             }
         }
         .sheet(isPresented: $showingAddSheet) {
             AddSymbolSheet()
+        }
+    }
+}
+
+private struct NativeSearchField: NSViewRepresentable {
+    @Binding var text: String
+    var placeholder: String
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(text: $text)
+    }
+
+    func makeNSView(context: Context) -> NSSearchField {
+        let field = NSSearchField()
+        field.placeholderString = placeholder
+        field.controlSize = .regular
+        field.delegate = context.coordinator
+        field.sendsSearchStringImmediately = true
+        return field
+    }
+
+    func updateNSView(_ nsView: NSSearchField, context: Context) {
+        if nsView.stringValue != text {
+            nsView.stringValue = text
+        }
+        if nsView.placeholderString != placeholder {
+            nsView.placeholderString = placeholder
+        }
+    }
+
+    final class Coordinator: NSObject, NSSearchFieldDelegate {
+        @Binding var text: String
+
+        init(text: Binding<String>) {
+            _text = text
+        }
+
+        func controlTextDidChange(_ obj: Notification) {
+            guard let field = obj.object as? NSSearchField else { return }
+            text = field.stringValue
         }
     }
 }

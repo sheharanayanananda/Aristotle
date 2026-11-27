@@ -33,6 +33,27 @@ struct SymbolStoreTests {
         #expect(arrowResults.first?.symbol == "→")
     }
 
+    @Test func testFuzzyAndTypoToleranceRanking() throws {
+        let store = SymbolStore()
+
+        // "ome" -> omega (ω) #1, not alpha/beta/gamma
+        let omeResults = store.search(query: "ome")
+        #expect(omeResults.first?.symbol == "ω")
+        #expect(!omeResults.contains { $0.symbol == "α" || $0.symbol == "β" || $0.symbol == "γ" })
+
+        // Typo tolerance: "teta" -> theta (θ) #1
+        let thetaResults = store.search(query: "teta")
+        #expect(thetaResults.first?.symbol == "θ")
+
+        // Typo tolerance: "lamda" -> lambda (λ)
+        let lambdaResults = store.search(query: "lamda")
+        #expect(lambdaResults.contains { $0.symbol == "λ" })
+
+        // Fuzzy subsequence / category match: "arw" -> Arrows
+        let arrowResults = store.search(query: "arw")
+        #expect(!arrowResults.isEmpty)
+    }
+
     @Test func testCaseInsensitivityAndUppercaseGreek() throws {
         let store = SymbolStore()
 

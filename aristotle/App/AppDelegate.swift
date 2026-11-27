@@ -9,9 +9,16 @@ import OSLog
 
 public class AppDelegate: NSObject, NSApplicationDelegate {
     private let logger = Logger(subsystem: "com.humanstudio.aristotle", category: "AppDelegate")
+    private var backgroundActivity: NSObjectProtocol?
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         logger.info("Aristotle launching...")
+
+        // Prevent macOS App Nap from throttling the background RunLoop and CGEventTap
+        backgroundActivity = ProcessInfo.processInfo.beginActivity(
+            options: .userInitiatedAllowingIdleSystemSleep,
+            reason: "Global Option+Space hotkey monitoring"
+        )
 
         registerCustomFonts()
 
@@ -26,6 +33,10 @@ public class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationWillTerminate(_ notification: Notification) {
         HotkeyMonitor.shared.stop()
+        if let activity = backgroundActivity {
+            ProcessInfo.processInfo.endActivity(activity)
+            backgroundActivity = nil
+        }
     }
 
     private func registerCustomFonts() {
