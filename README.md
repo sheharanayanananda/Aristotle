@@ -39,4 +39,4 @@ Engineered by [Thineth Shehara](https://shehara.dayzsolutions.com)
 
 ## License
 
-MIT License — see [LICENSE](LICENSE).
+GNU Affero General Public License v3.0 (AGPLv3) — see [LICENSE](LICENSE).
