@@ -64,6 +64,23 @@ public struct StatusAndAboutView: View {
             .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.1)))
 
             Spacer()
+
+            VStack(spacing: 4) {
+                Text("v1.0")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                HStack(spacing: 4) {
+                    Text("Engineered by")
+                        .foregroundStyle(.secondary)
+                    if let url = URL(string: "https://shehara.dayzsolutions.com") {
+                        Link("Thineth Shehara", destination: url)
+                            .foregroundStyle(AcademiaTheme.accent)
+                    }
+                }
+                .font(.caption)
+            }
+            .padding(.bottom, 4)
         }
         .padding(24)
         .onAppear {
